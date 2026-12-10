@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="agri-card mb-4">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">ESP32 Device Fleet Management</h2>
+      <div class="small text-muted">Manage field nodes, operating modes (SIMULATION / HARDWARE / OFFLINE), and device authentication tokens.</div>
+    </div>
+    <button class="btn-agri btn-sm" data-bs-toggle="modal" data-bs-target="#registerDeviceModal">
+      <i class="fa-solid fa-plus me-1"></i>Register New ESP32 Device
+    </button>
+  </div>
+
+  <div class="row g-3" id="devicesCardGrid"></div>
+</div>
+
+<div class="agri-card">
+  <div class="agri-card-header">
+    <h3 class="agri-card-title">ESP32 Universal Ingestion Endpoint Preview</h3>
+  </div>
+  <p class="small text-muted mb-2">
+    Physical ESP32 units send JSON batches to <code>POST /api/sensor-data</code> with header <code>X-Device-Token: &lt;device_auth_token&gt;</code>.
+  </p>
+  <pre class="bg-light p-3 rounded border small mb-0">POST /api/sensor-data
+Headers: Content-Type: application/json | X-Device-Token: esp32-01-dev-token
+
+{
+  "device_id": "ESP32_01",
+  "timestamp": "2026-12-10T12:00:00Z",
+  "readings": [
+    { "sensor_id": "soil_moisture_01", "measurement": "soil_moisture", "value": 45.5, "unit": "%" },
+    { "sensor_id": "temperature_01", "measurement": "temperature", "value": 29.5, "unit": "C" },
+    { "sensor_id": "humidity_01", "measurement": "humidity", "value": 68, "unit": "%" },
+    { "sensor_id": "rain_01", "measurement": "rain_detected", "value": false, "unit": "boolean" }
+  ]
+}</pre>
+</div>
+
+<!-- Register Device Modal -->
+<div class="modal fade" id="registerDeviceModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="registerDeviceForm">
+      <div class="modal-header">
+        <h5 class="modal-title">Register ESP32 Device</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small fw-bold">Device ID</label>
+          <input type="text" class="form-control form-control-sm" id="devIdInput" placeholder="e.g., ESP32_04" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-bold">Device Name</label>
+          <input type="text" class="form-control form-control-sm" id="devNameInput" placeholder="e.g., Orchard Monitoring Unit" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-bold">Location</label>
+          <input type="text" class="form-control form-control-sm" id="devLocInput" placeholder="e.g., North Orchard" required>
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label small fw-bold">Device Type</label>
+            <input type="text" class="form-control form-control-sm" id="devTypeInput" value="ESP32 DevKit v1">
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-bold">Initial Operating Mode</label>
+            <select class="form-select form-select-sm" id="devModeInput">
+              <option value="OFFLINE">OFFLINE</option>
+              <option value="SIMULATION">SIMULATION</option>
+              <option value="HARDWARE">HARDWARE</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-agri-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn-agri">Register Device</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, showToast, statusBadge, formatTime, escapeHtml } = window.AgriApp;
+
+  async function loadDevices() {
+    try {
+      const res = await api("/api/devices?include_tokens=true");
+      const devices = res.devices || [];
+      const grid = document.getElementById("devicesCardGrid");
+      grid.innerHTML = devices.map((d) => `
+        <div class="col-lg-4 col-md-6">
+          <div class="agri-card h-100 d-flex flex-column justify-content-between">
+            <div>
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                  <h4 class="h6 fw-bold mb-0">${escapeHtml(d.name)}</h4>
+                  <div class="small text-muted"><code>${escapeHtml(d.device_id)}</code> &bull; ${escapeHtml(d.device_type)}</div>
+                </div>
+                ${statusBadge(d.status)}
+              </div>
+              <div class="small mb-2"><strong>Location:</strong> ${escapeHtml(d.location)}</div>
+              <div class="small mb-2"><strong>Firmware:</strong> <code>${escapeHtml(d.firmware_version)}</code></div>
+              <div class="small mb-2"><strong>Last Communication:</strong> ${escapeHtml(formatTime(d.last_seen))}</div>
+              <div class="small mb-2"><strong>Registered Sensors (${d.sensor_count}):</strong>
+                ${d.sensors.length ? d.sensors.map((s) => `<span class="badge bg-light text-dark border me-1">${escapeHtml(s)}</span>`).join("") : "<span class='text-muted'>None assigned</span>"}
+              </div>
+              <div class="small mb-3">
+                <strong>Auth Token:</strong>
+                <code class="d-inline-block text-truncate align-bottom" style="max-width: 175px;">${escapeHtml(d.auth_token || "hidden")}</code>
+                <button class="btn-icon-xs ms-1 btn-rotate-token" data-id="${escapeHtml(d.device_id)}" title="Rotate token">
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+              </div>
+            </div>
+            <div class="pt-2 border-top d-flex align-items-center justify-content-between gap-2">
+              <label class="small fw-bold mb-0">Mode:</label>
+              <select class="form-select form-select-sm w-auto dev-mode-select" data-id="${escapeHtml(d.device_id)}">
+                <option value="SIMULATION" ${d.operating_mode === "SIMULATION" ? "selected" : ""}>SIMULATION</option>
+                <option value="HARDWARE" ${d.operating_mode === "HARDWARE" ? "selected" : ""}>HARDWARE</option>
+                <option value="OFFLINE" ${d.operating_mode === "OFFLINE" ? "selected" : ""}>OFFLINE</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      grid.querySelectorAll(".dev-mode-select").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          try {
+            await api(`/api/devices/${encodeURIComponent(sel.dataset.id)}/mode`, {
+              method: "PUT",
+              body: JSON.stringify({ operating_mode: sel.value }),
+            });
+            showToast(`Updated ${sel.dataset.id} mode to ${sel.value}`);
+            loadDevices();
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+      });
+
+      grid.querySelectorAll(".btn-rotate-token").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const resRot = await api(`/api/devices/${encodeURIComponent(btn.dataset.id)}/rotate-token`, { method: "POST" });
+          showToast(`Rotated token for ${btn.dataset.id}: ${resRot.device.auth_token}`);
+          loadDevices();
+        });
+      });
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("registerDeviceForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/devices/register", {
+          method: "POST",
+          body: JSON.stringify({
+            device_id: document.getElementById("devIdInput").value.trim(),
+            name: document.getElementById("devNameInput").value.trim(),
+            location: document.getElementById("devLocInput").value.trim(),
+            device_type: document.getElementById("devTypeInput").value.trim(),
+            operating_mode: document.getElementById("devModeInput").value,
+          }),
+        });
+        bootstrap.Modal.getInstance(document.getElementById("registerDeviceModal")).hide();
+        e.target.reset();
+        showToast("Registered new ESP32 device.");
+        loadDevices();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    loadDevices();
+  });
+})();
+</script>
+{% endblock %}

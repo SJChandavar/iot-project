@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="agri-card mb-4">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">Historical Telemetry Explorer</h2>
+      <div class="small text-muted">Filter sensor & device history across any registered sensor type and export to CSV.</div>
+    </div>
+    <button class="btn-agri btn-sm" id="btnExportCsv">
+      <i class="fa-solid fa-file-csv me-1"></i>Export Filtered CSV
+    </button>
+  </div>
+
+  <div class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+      <label class="form-label small fw-bold">Sensor</label>
+      <select class="form-select form-select-sm" id="histSensorSelect">
+        <option value="all">All Sensors</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-bold">Device</label>
+      <select class="form-select form-select-sm" id="histDeviceSelect">
+        <option value="all">All Devices</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-bold">Start Date</label>
+      <input type="date" class="form-control form-control-sm" id="histStartDate">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-bold">End Date</label>
+      <input type="date" class="form-control form-control-sm" id="histEndDate">
+    </div>
+    <div class="col-md-2">
+      <button class="btn-agri-outline w-100 btn-sm" id="btnApplyAnalytics">Apply Filters</button>
+    </div>
+  </div>
+
+  <div style="height: 310px;">
+    <canvas id="analyticsTrendChart"></canvas>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Stored Sensor Readings (Latest 60)</h3>
+      </div>
+      <div class="table-responsive" style="max-height: 360px;">
+        <table class="agri-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Sensor</th>
+              <th>Device</th>
+              <th>Value</th>
+              <th>Source</th>
+              <th>Quality</th>
+            </tr>
+          </thead>
+          <tbody id="analyticsReadingsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Alert History</h3>
+      </div>
+      <div class="table-responsive" style="max-height: 360px;">
+        <table class="agri-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Severity</th>
+              <th>Type</th>
+              <th>Message</th>
+              <th>State</th>
+            </tr>
+          </thead>
+          <tbody id="analyticsAlertHistoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

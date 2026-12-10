@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="alert alert-info small mb-3">
+  <i class="fa-solid fa-circle-info me-1"></i>
+  <strong>Data Provenance Rules:</strong> Capacitive soil moisture does not measure NPK, DHT11 does not measure rainfall depth, and FC-37 detects wetness only (not mm).
+  Missing agronomic inputs require manual entry and are never invented.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h2 class="agri-card-title">Agronomic & Climate Inputs</h2>
+        <button type="button" class="btn-agri-outline btn-sm" id="btnPrefillSensors">
+          <i class="fa-solid fa-wand-sparkles me-1"></i>Prefill From Sensors
+        </button>
+      </div>
+
+      <form id="cropPredictForm">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Nitrogen (N)</span><span id="src_N"></span>
+            </label>
+            <input type="number" step="0.1" min="0" class="form-control form-control-sm" id="crop_N" placeholder="e.g., 80" required>
+            <div class="form-text" id="note_N"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Phosphorus (P)</span><span id="src_P"></span>
+            </label>
+            <input type="number" step="0.1" min="0" class="form-control form-control-sm" id="crop_P" placeholder="e.g., 45" required>
+            <div class="form-text" id="note_P"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Potassium (K)</span><span id="src_K"></span>
+            </label>
+            <input type="number" step="0.1" min="0" class="form-control form-control-sm" id="crop_K" placeholder="e.g., 40" required>
+            <div class="form-text" id="note_K"></div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Temperature (&deg;C)</span><span id="src_temperature"></span>
+            </label>
+            <input type="number" step="0.1" class="form-control form-control-sm" id="crop_temperature" required>
+            <div class="form-text" id="note_temperature"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Humidity (%)</span><span id="src_humidity"></span>
+            </label>
+            <input type="number" step="0.1" min="0" max="100" class="form-control form-control-sm" id="crop_humidity" required>
+            <div class="form-text" id="note_humidity"></div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Soil pH (0–14)</span><span id="src_ph"></span>
+            </label>
+            <input type="number" step="0.1" min="0" max="14" class="form-control form-control-sm" id="crop_ph" placeholder="e.g., 6.5" required>
+            <div class="form-text" id="note_ph"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-bold d-flex justify-content-between">
+              <span>Seasonal Rainfall (mm)</span><span id="src_rainfall"></span>
+            </label>
+            <input type="number" step="0.1" min="0" class="form-control form-control-sm" id="crop_rainfall" placeholder="e.g., 180" required>
+            <div class="form-text" id="note_rainfall"></div>
+          </div>
+        </div>
+
+        <div class="small text-muted mt-3" id="rainContextNotice"></div>
+
+        <div class="mt-3">
+          <button type="submit" class="btn-agri w-100">
+            <i class="fa-solid fa-seedling me-1"></i>Run Random Forest Prediction
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h2 class="agri-card-title">AI Recommendation Output</h2>
+      </div>
+      <div id="cropResultContainer" class="text-muted small">
+        Enter soil NPK, pH, and rainfall values (with temperature and humidity prefilled from sensors if available), then run the Random Forest classifier to see the recommended crop, confidence score, alternatives, and suitability breakdown.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="agri-card">
+  <div class="agri-card-header">
+    <h3 class="agri-card-title">Recent Crop Recommendation Logs</h3>
+  </div>
+  <div class="table-responsive">
+    <table class="agri-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Predicted Crop</th>
+          <th>Confidence</th>
+          <th>Inputs</th>
+          <th>Sources</th>
+        </tr>
+      </thead>
+      <tbody id="cropHistoryBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/crop.js') }}"></script>
+{% endblock %}

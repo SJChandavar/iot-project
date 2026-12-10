@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# Environment variables & secret credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.*
+*credentials*
+
+# Python bytecode, caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+ENV/
+
+# Build & distribution artifacts
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Runtime SQLite database & temporary lock/WAL files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs & temporary files
+*.log
+*.tmp
+*.temp
+
+# IDE & OS-specific temporary files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="agri-card mb-4">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">Future Sensor Expansion Catalogue</h2>
+      <div class="small text-muted">
+        Demonstrates modular scalability across Soil, Weather, Water, Automation, and Advanced Agriculture modules. Planned sensors are never shown as connected.
+      </div>
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <select class="form-select form-select-sm w-auto" id="expansionCategoryFilter">
+        <option value="all">All 5 Categories</option>
+        <option value="soil">A. Soil Monitoring</option>
+        <option value="weather">B. Weather & Environment</option>
+        <option value="water">C. Water Management</option>
+        <option value="automation">D. Agricultural Automation</option>
+        <option value="advanced">E. Advanced Agriculture</option>
+      </select>
+      <button class="btn-agri btn-sm" id="btnLaunchWizardTop">
+        <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Sensor Integration Wizard
+      </button>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2 flex-wrap small">
+    <span class="status-badge badge-connected">CONNECTED</span>
+    <span class="status-badge badge-simulated">SIMULATED</span>
+    <span class="status-badge badge-planned">PLANNED</span>
+    <span class="status-badge badge-not-configured">NOT CONFIGURED</span>
+    <span class="status-badge badge-disconnected">DISCONNECTED</span>
+  </div>
+</div>
+
+<div id="futureCatalogContainer"></div>
+
+<!-- Sensor Detail Modal -->
+<div class="modal fade" id="catalogDetailModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="catalogDetailTitle">Sensor Specification</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="catalogDetailBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 9-Step Sensor Integration Wizard Modal -->
+<div class="modal fade" id="integrationWizardModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <form class="modal-content" id="integrationWizardForm">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fa-solid fa-wand-magic-sparkles text-success me-2"></i>Sensor Integration Wizard</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-warning small">
+          <i class="fa-solid fa-triangle-exclamation me-1"></i>
+          <strong>Honest Hardware Status:</strong> Registering a sensor saves its configuration to SQLite with status <strong>NOT CONFIGURED</strong> until real ESP32 firmware data arrives (unless you explicitly opt into Simulation).
+        </div>
+        <div class="row g-3 small">
+          <div class="col-md-6">
+            <label class="form-label fw-bold">1. Select Sensor from Catalogue</label>
+            <select class="form-select form-select-sm" id="wizCatalogKey" required></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold">2. Category</label>
+            <select class="form-select form-select-sm" id="wizCategory" required>
+              <option value="soil">Soil Monitoring</option>
+              <option value="weather">Weather and Environment</option>
+              <option value="water">Water Management</option>
+              <option value="automation">Agricultural Automation</option>
+              <option value="advanced">Advanced Agriculture</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold">3. Unique Sensor ID</label>
+            <input type="text" class="form-control form-control-sm" id="wizSensorId" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold">Display Name</label>
+            <input type="text" class="form-control form-control-sm" id="wizSensorName" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">4. Assign ESP32 Device</label>
+            <select class="form-select form-select-sm" id="wizDeviceId" required></select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">5. Interface Protocol</label>
+            <select class="form-select form-select-sm" id="wizInterface" required>
+              <option>ADC</option>
+              <option>GPIO</option>
+              <option>I2C</option>
+              <option>UART</option>
+              <option>RS485</option>
+              <option>OneWire</option>
+              <option>Digital</option>
+              <option>SPI</option>
+              <option>PWM</option>
+              <option>HTTP</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">6. Pin / Bus Configuration</label>
+            <input type="text" class="form-control form-control-sm" id="wizPin" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">7a. Measurement Unit</label>
+            <input type="text" class="form-control form-control-sm" id="wizUnit" required>
+          </div>
+          <div class="col-md-8">
+            <label class="form-label fw-bold">7b. Calibration JSON</label>
+            <input type="text" class="form-control form-control-sm font-monospace" id="wizCalibration" value="{}">
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-bold">8. Warning / Critical Thresholds JSON</label>
+            <input type="text" class="form-control form-control-sm font-monospace" id="wizThresholds" value="{}">
+          </div>
+          <div class="col-md-6">
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" id="wizEnabled" checked>
+              <label class="form-check-label fw-bold" for="wizEnabled">9. Enable Widget on Dashboard</label>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" id="wizEnableSim">
+              <label class="form-check-label fw-bold" for="wizEnableSim">Optional: Start as SIMULATED (if supported)</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-agri-outline" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn-agri">Save Sensor Configuration</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/sensor_manager.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="agri-card mb-4">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">Buzzer & RGB LED Physical Alert Output Preview</h2>
+      <div class="small text-muted">Hardware indicator states are isolated from simulation and include buzzer cooldown safety.</div>
+    </div>
+    <button class="btn-agri-outline btn-sm" id="btnMuteBuzzerPage">Mute Buzzer 15m</button>
+  </div>
+  <div id="alertIndicatorsBox" class="row g-3 small"></div>
+</div>
+
+<div class="agri-card">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">Configurable Alert Log</h2>
+      <div class="small text-muted">Duplicate alerts within the cooldown window are automatically suppressed.</div>
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <select class="form-select form-select-sm w-auto" id="alertSeverityFilter">
+        <option value="all">All Severities</option>
+        <option value="Critical">Critical</option>
+        <option value="Warning">Warning</option>
+        <option value="Information">Information</option>
+      </select>
+      <button class="btn-agri btn-sm" id="btnAckAllAlerts">Acknowledge All</button>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="agri-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Severity</th>
+          <th>Alert Type</th>
+          <th>Sensor / Device</th>
+          <th>Message</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="alertsTableBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, showToast, statusBadge, formatTime, escapeHtml } = window.AgriApp;
+
+  async function loadAlertsPage() {
+    try {
+      const sev = document.getElementById("alertSeverityFilter")?.value || "all";
+      const data = await api(`/api/alerts?severity=${encodeURIComponent(sev)}&limit=100`);
+
+      const ind = data.hardware_indicators;
+      if (ind) {
+        document.getElementById("alertIndicatorsBox").innerHTML = `
+          <div class="col-md-6">
+            <div class="p-3 border rounded bg-light d-flex align-items-center gap-3">
+              <span class="led-dot" style="width:24px;height:24px;background:${escapeHtml(ind.rgb_led.hex)};"></span>
+              <div>
+                <div class="fw-bold">RGB LED State: ${escapeHtml(ind.rgb_led.color)} (${escapeHtml(ind.rgb_led.state)})</div>
+                <div class="text-muted">Red: ${ind.rgb_led.pins.red} &bull; Green: ${ind.rgb_led.pins.green} &bull; Blue: ${ind.rgb_led.pins.blue}</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="p-3 border rounded bg-light">
+              <div class="fw-bold">Buzzer (${ind.buzzer.pin}): ${ind.buzzer.recommended_active ? "ACTIVE ALERT" : "STANDBY"}</div>
+              <div class="text-muted">
+                Cooldown: ${ind.buzzer.cooldown_seconds}s (Remaining: ${ind.buzzer.cooldown_remaining_seconds}s) &bull;
+                Max pulse: ${ind.buzzer.max_pulse_seconds}s &bull;
+                Command dispatched: ${ind.buzzer.hardware_command_dispatched ? "Yes" : "No (Advisory Preview)"}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const tbody = document.getElementById("alertsTableBody");
+      const alerts = data.alerts || [];
+      if (!alerts.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">No alerts match this filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = alerts.map((a) => `
+        <tr>
+          <td class="small text-nowrap">${escapeHtml(formatTime(a.timestamp))}</td>
+          <td>${statusBadge(a.severity)}</td>
+          <td><strong>${escapeHtml(a.alert_type)}</strong></td>
+          <td class="small">${escapeHtml(a.sensor_id || "-")} / ${escapeHtml(a.device_id || "-")}</td>
+          <td class="small">${escapeHtml(a.message)}</td>
+          <td>
+            ${
+              a.acknowledged
+                ? `<span class="badge bg-light text-success border">Acknowledged</span>`
+                : `<button class="btn-agri-outline btn-sm btn-ack-one" data-id="${a.id}">Acknowledge</button>`
+            }
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll(".btn-ack-one").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await api(`/api/alerts/${btn.dataset.id}/acknowledge`, { method: "POST" });
+          showToast("Alert acknowledged.");
+          loadAlertsPage();
+        });
+      });
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("alertSeverityFilter")?.addEventListener("change", loadAlertsPage);
+    document.getElementById("btnAckAllAlerts")?.addEventListener("click", async () => {
+      await api("/api/alerts/acknowledge-all", { method: "POST" });
+      showToast("All active alerts acknowledged.");
+      loadAlertsPage();
+    });
+    document.getElementById("btnMuteBuzzerPage")?.addEventListener("click", async () => {
+      await api("/api/hardware-indicators/mute-buzzer", {
+        method: "POST",
+        body: JSON.stringify({ minutes: 15 }),
+      });
+      showToast("Buzzer muted for 15 minutes.");
+      loadAlertsPage();
+    });
+    loadAlertsPage();
+  });
+})();
+</script>
+{% endblock %}

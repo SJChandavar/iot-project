@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4" id="soilMetricsGrid"></div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Soil Condition Interpretation & Recommendations</h3>
+      </div>
+      <div id="soilInterpretationBox" class="small"></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Soil Moisture Historical Trend</h3>
+        <a href="/sensors" class="small text-success fw-bold text-decoration-none">Edit Thresholds &rarr;</a>
+      </div>
+      <div style="height: 230px;"><canvas id="soilTrendChart"></canvas></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, showToast, statusBadge, sourcePill, formatTime, escapeHtml } = window.AgriApp;
+  let soilChart = null;
+
+  async function loadSoil() {
+    try {
+      const [soilRes, histRes] = await Promise.all([
+        api("/api/advisory/soil"),
+        api("/api/sensor-data/history?sensor_id=soil_moisture_01&limit=40"),
+      ]);
+
+      const grid = document.getElementById("soilMetricsGrid");
+      grid.innerHTML = (soilRes.metrics || []).map((m) => `
+        <div class="col-md-6 col-xl-4">
+          <div class="agri-card h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <h4 class="h6 fw-bold mb-0">${escapeHtml(m.label)}</h4>
+              ${statusBadge(m.status)}
+            </div>
+            ${
+              m.available
+                ? `<div class="fs-3 fw-bold text-success">${escapeHtml(m.value)} <span class="fs-6 text-muted">${escapeHtml(m.unit)}</span></div>
+                   <div class="mt-2 d-flex justify-content-between align-items-center small">
+                     ${sourcePill(m.data_source)}
+                     <span class="text-muted">${escapeHtml(formatTime(m.last_updated))}</span>
+                   </div>`
+                : `<div class="py-2 text-muted fw-semibold"><i class="fa-solid fa-plug-circle-xmark me-1"></i>${escapeHtml(m.unavailable_label)}</div>
+                   <div class="small text-muted">Expected unit: ${escapeHtml(m.unit)} &bull; <a href="/future-expansion" class="text-success">Configure sensor</a></div>`
+            }
+          </div>
+        </div>
+      `).join("");
+
+      const box = document.getElementById("soilInterpretationBox");
+      box.innerHTML = `
+        <h6 class="fw-bold">Current Soil Insights</h6>
+        <ul>${(soilRes.interpretations || []).map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>
+        <h6 class="fw-bold">Agronomic & Calibration Guidance</h6>
+        <ul class="mb-0">${(soilRes.recommendations || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>
+      `;
+
+      const readings = histRes.readings || [];
+      const ctx = document.getElementById("soilTrendChart");
+      if (soilChart) soilChart.destroy();
+      if (ctx && window.Chart) {
+        soilChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: readings.map((r) => new Date(r.timestamp).toLocaleTimeString()),
+            datasets: [{
+              label: "Soil Moisture (%)",
+              data: readings.map((r) => r.value),
+              borderColor: "#059669",
+              backgroundColor: "rgba(16, 185, 129, 0.15)",
+              fill: true,
+              tension: 0.3,
+            }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", loadSoil);
+})();
+</script>
+{% endblock %}

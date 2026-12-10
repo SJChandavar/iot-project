@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="agri-card mb-4">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">Sensor Simulation Engine</h2>
+      <div class="small text-muted">
+        Singleton background task — refreshing the browser never duplicates simulation loops. Simulated readings are labelled <strong>SIMULATED</strong>.
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span id="simStateText"></span>
+      <span class="small text-muted">Ticks: <strong id="simTicksText">0</strong></span>
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <button class="btn-agri" id="btnStartSim"><i class="fa-solid fa-play me-1"></i>Start Simulation</button>
+    <button class="btn-agri-outline" id="btnStopSim"><i class="fa-solid fa-stop me-1"></i>Stop Simulation</button>
+    <button class="btn-agri-outline" id="btnStepAllSim"><i class="fa-solid fa-forward-step me-1"></i>Simulate Single Tick</button>
+    <button class="btn-agri-outline" id="btnGenHistory"><i class="fa-solid fa-clock-rotate-left me-1"></i>Generate 24h History</button>
+
+    <div class="input-group input-group-sm ms-auto" style="width: 240px;">
+      <span class="input-group-text">Interval (s)</span>
+      <input type="number" id="simIntervalInput" class="form-control" min="1" max="3600" value="5">
+      <button class="btn btn-outline-success" id="btnSaveInterval">Apply</button>
+    </div>
+  </div>
+</div>
+
+<div class="agri-card mb-4">
+  <div class="agri-card-header">
+    <h3 class="agri-card-title">Live Telemetry Stream</h3>
+    <span class="small text-muted">Auto-updates every 4 seconds</span>
+  </div>
+  <div class="widget-grid" id="monitoringWidgetGrid"></div>
+</div>
+
+<div class="agri-card">
+  <div class="agri-card-header">
+    <h3 class="agri-card-title">Individual Sensor Simulation & Manual Override</h3>
+    <span class="small text-muted">Test threshold alerts by injecting manual simulated values</span>
+  </div>
+  <div class="table-responsive">
+    <table class="agri-table">
+      <thead>
+        <tr>
+          <th>Sensor</th>
+          <th>Status / Source</th>
+          <th>Current Value</th>
+          <th>Include in Loop</th>
+          <th>Manual Value Override</th>
+          <th>Single Step</th>
+        </tr>
+      </thead>
+      <tbody id="simControlTableBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/widgets.js') }}"></script>
+<script src="{{ url_for('static', filename='js/monitoring.js') }}"></script>
+{% endblock %}

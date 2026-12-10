@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="alert alert-info small mb-3" id="weatherDisclaimer">
+  <i class="fa-solid fa-cloud-sun me-1"></i>
+  Loading weather data source notice...
+</div>
+
+<div class="row g-3" id="weatherMetricsGrid"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, showToast, statusBadge, sourcePill, formatTime, escapeHtml } = window.AgriApp;
+
+  async function loadWeather() {
+    try {
+      const data = await api("/api/advisory/weather");
+      document.getElementById("weatherDisclaimer").innerHTML =
+        `<i class="fa-solid fa-cloud-sun me-1"></i> ${escapeHtml(data.weather_note)}`;
+
+      const grid = document.getElementById("weatherMetricsGrid");
+      grid.innerHTML = (data.measurements || []).map((m) => {
+        let displayVal = m.value;
+        if (m.unit === "boolean" && m.available) {
+          displayVal = m.value ? "Rain / Wetness Detected" : "Dry (No Rain)";
+        }
+        return `
+          <div class="col-md-6 col-xl-3">
+            <div class="agri-card h-100">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <h4 class="h6 fw-bold mb-0">${escapeHtml(m.label)}</h4>
+                ${statusBadge(m.status)}
+              </div>
+              ${
+                m.available
+                  ? `<div class="fs-4 fw-bold text-success">${escapeHtml(displayVal)} ${m.unit === "boolean" ? "" : `<span class="fs-6 text-muted">${escapeHtml(m.unit)}</span>`}</div>
+                     ${m.note ? `<div class="small text-muted mt-1">${escapeHtml(m.note)}</div>` : ""}
+                     <div class="mt-2 d-flex justify-content-between align-items-center small">
+                       ${sourcePill(m.data_source)}
+                       <span class="text-muted">${escapeHtml(formatTime(m.last_updated))}</span>
+                     </div>`
+                  : `<div class="py-2 text-muted small fw-semibold"><i class="fa-solid fa-plug-circle-xmark me-1"></i>${escapeHtml(m.unavailable_label)} (${escapeHtml(m.unit)})</div>
+                     <a href="/future-expansion" class="small text-success text-decoration-none">Configure in Future Expansion &rarr;</a>`
+              }
+            </div>
+          </div>
+        `;
+      }).join("");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadWeather();
+    setInterval(loadWeather, 6000);
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sim-banner">
+  <div>
+    <i class="fa-solid fa-flask me-1"></i>
+    <strong>Hardware-Free Simulation Mode Ready:</strong>
+    Currently purchased ESP32 kit sensors (Soil Moisture v1.2, DHT11, FC-37) are clearly tagged <strong>SIMULATED</strong> until physical ESP32 hardware streams to <code>POST /api/sensor-data</code>.
+  </div>
+  <button class="btn-agri btn-sm" id="btnQuickStepSim">
+    <i class="fa-solid fa-forward-step me-1"></i>Simulate Tick Now
+  </button>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-icon"><i class="fa-solid fa-sliders"></i></div>
+    <div>
+      <div class="kpi-value" id="kpiSensors">--</div>
+      <div class="kpi-label">Enabled / Registered Sensors</div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon"><i class="fa-solid fa-microchip"></i></div>
+    <div>
+      <div class="kpi-value" id="kpiDevices">--</div>
+      <div class="kpi-label">Active / Total ESP32 Nodes</div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon"><i class="fa-solid fa-database"></i></div>
+    <div>
+      <div class="kpi-value" id="kpiReadings">--</div>
+      <div class="kpi-label">Stored SQLite Readings</div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon"><i class="fa-solid fa-bell"></i></div>
+    <div>
+      <div class="kpi-value" id="kpiAlerts">--</div>
+      <div class="kpi-label">Active Unacknowledged Alerts</div>
+    </div>
+  </div>
+</div>
+
+<div class="agri-card mb-4">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h2 class="agri-card-title">Dynamic Sensor Widgets</h2>
+      <div class="small text-muted">Rendered automatically from the central Sensor Registry. Use arrows to reorder or add new sensors via Future Expansion.</div>
+    </div>
+    <div class="btn-group btn-group-sm flex-wrap" id="categoryFilterPills" role="group">
+      <button type="button" class="btn btn-outline-success active" data-category="all">All</button>
+      <button type="button" class="btn btn-outline-success" data-category="soil">Soil</button>
+      <button type="button" class="btn btn-outline-success" data-category="weather">Weather</button>
+      <button type="button" class="btn btn-outline-success" data-category="water">Water</button>
+      <button type="button" class="btn btn-outline-success" data-category="automation">Automation</button>
+      <button type="button" class="btn btn-outline-success" data-category="advanced">Advanced</button>
+    </div>
+  </div>
+  <div class="widget-grid" id="overviewWidgetGrid"></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Irrigation Advisory</h3>
+        <a href="/irrigation" class="small text-success text-decoration-none fw-bold">Configure &rarr;</a>
+      </div>
+      <div id="irrigationQuickBox" class="small text-muted">Loading advisory...</div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">RGB LED & Buzzer Alert State</h3>
+        <a href="/alerts" class="small text-success text-decoration-none fw-bold">Details &rarr;</a>
+      </div>
+      <div id="hardwareIndicatorsBox" class="small text-muted">Loading indicator state...</div>
+    </div>
+  </div>
+
+  <div class="col-lg-3">
+    <div class="agri-card h-100 d-flex flex-column justify-content-between">
+      <div>
+        <h3 class="agri-card-title mb-2">AI Crop Advisor</h3>
+        <p class="small text-muted mb-3">
+          Run Random Forest crop classification using live ambient readings combined with manual soil NPK, pH, and rainfall inputs.
+        </p>
+      </div>
+      <a href="/crop-recommendation" class="btn-agri text-center text-decoration-none">
+        <i class="fa-solid fa-brain me-1"></i>Open AI Crop Advisor
+      </a>
+    </div>
+  </div>
+</div>
+
+<div class="agri-card mt-3">
+  <div class="agri-card-header">
+    <h3 class="agri-card-title">Recent Active Alerts</h3>
+    <a href="/alerts" class="small text-success text-decoration-none fw-bold">View All Alerts &rarr;</a>
+  </div>
+  <div id="overviewAlertsList"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/widgets.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

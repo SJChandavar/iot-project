@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="agri-card mb-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+    <div>
+      <span class="badge bg-success mb-2">Engineering Capstone Project</span>
+      <h2 class="h3 fw-bold mb-1" style="color: var(--forest-900);">Smart Agriculture Advisor Using AI + IoT</h2>
+      <p class="text-muted mb-0">Modular, Scalable, and Future-Expandable Smart Farming Platform</p>
+    </div>
+    <a href="/future-expansion" class="btn-agri text-decoration-none">Explore Sensor Expansion &rarr;</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="agri-card h-100">
+      <h3 class="agri-card-title mb-2">Problem Statement</h3>
+      <p class="small text-muted mb-3">
+        Conventional academic and small-scale IoT farm dashboards hardcode 2–3 sensors directly into firmware payloads, database columns, and UI cards. Adding a soil pH probe, BH1750 light meter, or ultrasonic tank sensor later forces a complete codebase rewrite. Furthermore, many prototypes mix simulated numbers with real hardware data or fabricate missing NPK/rainfall readings.
+      </p>
+      <h3 class="agri-card-title mb-2">Project Objective & Proposed Solution</h3>
+      <p class="small text-muted mb-0">
+        Build an extensible monitoring and AI advisory platform centered on a <strong>Central Sensor Registry</strong>, generic time-series SQLite storage, a universal multi-sensor REST pipeline (<code>POST /api/sensor-data</code>), a thread-safe simulation engine, and a scikit-learn Random Forest crop recommender that strictly separates hardware, simulated, and manual inputs.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="agri-card h-100">
+      <h3 class="agri-card-title mb-2">Technology Stack & Hardware Kit</h3>
+      <ul class="small mb-2">
+        <li><strong>Frontend:</strong> HTML5, CSS3, Vanilla JavaScript, Bootstrap 5, Chart.js, Font Awesome</li>
+        <li><strong>Backend:</strong> Python, Flask, Flask-CORS, SQLAlchemy ORM</li>
+        <li><strong>Database:</strong> SQLite (WAL mode) with generic JSON-configured Sensor Registry</li>
+        <li><strong>AI / ML:</strong> Pandas, NumPy, Scikit-learn (<code>RandomForestClassifier</code>)</li>
+        <li><strong>IoT Communication:</strong> REST APIs over HTTP/JSON via ESP32 Wi-Fi with token auth</li>
+      </ul>
+      <h6 class="fw-bold small text-uppercase text-muted mt-3">Initial Purchased Hardware Profile</h6>
+      <div class="small text-muted">
+        ESP32 DevKit &bull; Capacitive Soil Moisture v1.2 (GPIO 34) &bull; DHT11 Temp/Humidity (GPIO 4) &bull; FC-37 Rain Sensor (GPIO 27) &bull; Buzzer (GPIO 25) &bull; 4-pin RGB LED (GPIO 18/19/21) &bull; Breadboard &amp; Jumpers.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="agri-card mb-4">
+  <h3 class="agri-card-title mb-3">Modular System Architecture Diagram</h3>
+  <div class="overflow-auto bg-light p-3 rounded border text-center">
+    <svg viewBox="0 0 920 280" style="max-width: 920px; width: 100%; height: auto;" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#14452f"/>
+        </marker>
+      </defs>
+      <!-- Hardware / Simulator Column -->
+      <rect x="20" y="25" width="210" height="95" rx="10" fill="#dcfce7" stroke="#059669" stroke-width="2"/>
+      <text x="125" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f3825">ESP32 Hardware Nodes</text>
+      <text x="125" y="76" text-anchor="middle" font-size="11" fill="#166534">Soil / DHT11 / FC-37 / Future I2C</text>
+      <text x="125" y="96" text-anchor="middle" font-size="10" fill="#166534">HTTP JSON + X-Device-Token</text>
+
+      <rect x="20" y="155" width="210" height="95" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+      <text x="125" y="185" text-anchor="middle" font-size="13" font-weight="bold" fill="#0c4a6e">SensorSimulator Engine</text>
+      <text x="125" y="206" text-anchor="middle" font-size="11" fill="#0369a1">Singleton Thread + Smooth Drift</text>
+      <text x="125" y="226" text-anchor="middle" font-size="10" fill="#0369a1">Tagged strictly as SIMULATED</text>
+
+      <!-- Ingestion & Services Column -->
+      <rect x="290" y="65" width="240" height="150" rx="12" fill="#ffffff" stroke="#14452f" stroke-width="2"/>
+      <text x="410" y="92" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f3825">Flask Universal Data Pipeline</text>
+      <text x="410" y="114" text-anchor="middle" font-size="11" fill="#334155">POST /api/sensor-data</text>
+      <text x="410" y="134" text-anchor="middle" font-size="11" fill="#334155">SensorRegistry &amp; Validation</text>
+      <text x="410" y="154" text-anchor="middle" font-size="11" fill="#334155">Calibration &amp; AlertEngine</text>
+      <text x="410" y="174" text-anchor="middle" font-size="11" fill="#334155">Irrigation &amp; Soil Advisories</text>
+      <text x="410" y="196" text-anchor="middle" font-size="10" fill="#059669">Unknown sensors safely rejected</text>
+
+      <!-- Storage & ML Column -->
+      <rect x="590" y="25" width="300" height="100" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+      <text x="740" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#78350f">SQLite + SQLAlchemy (WAL)</text>
+      <text x="740" y="76" text-anchor="middle" font-size="11" fill="#92400e">Devices | Sensors | SensorReadings</text>
+      <text x="740" y="96" text-anchor="middle" font-size="11" fill="#92400e">Alerts | CropRecommendations</text>
+
+      <rect x="590" y="155" width="300" height="95" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+      <text x="740" y="185" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f3825">Dynamic UI &amp; AI ML Engine</text>
+      <text x="740" y="206" text-anchor="middle" font-size="11" fill="#166534">Data-Driven Widgets + Chart.js + CSV</text>
+      <text x="740" y="226" text-anchor="middle" font-size="11" fill="#166534">RandomForestClassifier (crop_model.pkl)</text>
+
+      <line x1="230" y1="72" x2="286" y2="115" stroke="#14452f" stroke-width="2" marker-end="url(#arrow)"/>
+      <line x1="230" y1="202" x2="286" y2="165" stroke="#14452f" stroke-width="2" marker-end="url(#arrow)"/>
+      <line x1="530" y1="115" x2="586" y2="75" stroke="#14452f" stroke-width="2" marker-end="url(#arrow)"/>
+      <line x1="530" y1="165" x2="586" y2="200" stroke="#14452f" stroke-width="2" marker-end="url(#arrow)"/>
+    </svg>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <h3 class="agri-card-title mb-2">How Modular Sensor Expansion Works</h3>
+      <ol class="small mb-0">
+        <li>Select a sensor from the 5-category <strong>Future Expansion</strong> catalogue (or custom register).</li>
+        <li>Wire the sensor to a 3.3V-safe ESP32 pin/bus (ADC, GPIO, I2C, UART, RS485, OneWire) and add its driver logic in ESP32 firmware.</li>
+        <li>Register the sensor ID, unit, calibration, and thresholds in the dashboard wizard (saved in SQLite).</li>
+        <li>Stream readings to <code>POST /api/sensor-data</code>; the backend validates, calibrates, evaluates alerts, and the frontend renders its dynamic widget automatically.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Project Team Information</h3>
+        <span class="small text-muted">Editable locally in browser</span>
+      </div>
+      <div class="row g-2 small" id="teamMembersGrid">
+        <div class="col-6">
+          <div class="p-2 border rounded bg-light" contenteditable="true">
+            <strong>Student Name 1</strong><br><span class="text-muted">Role: IoT &amp; Firmware Lead</span><br><span class="text-muted">USN / Roll No: [Edit Here]</span>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 border rounded bg-light" contenteditable="true">
+            <strong>Student Name 2</strong><br><span class="text-muted">Role: Backend &amp; Database</span><br><span class="text-muted">USN / Roll No: [Edit Here]</span>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 border rounded bg-light" contenteditable="true">
+            <strong>Student Name 3</strong><br><span class="text-muted">Role: AI / ML Engineer</span><br><span class="text-muted">USN / Roll No: [Edit Here]</span>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 border rounded bg-light" contenteditable="true">
+            <strong>Student Name 4</strong><br><span class="text-muted">Role: Frontend &amp; UI/UX</span><br><span class="text-muted">USN / Roll No: [Edit Here]</span>
+          </div>
+        </div>
+      </div>
+      <div class="small text-muted mt-2" contenteditable="true">
+        <strong>Faculty Guide:</strong> [Guide Name, Department of CSE / ECE / IoT]
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h2 class="agri-card-title">Intelligent Irrigation Advisory</h2>
+        <span id="irrigationModeBadge"></span>
+      </div>
+      <div id="irrigationMainBox">Loading irrigation advisory...</div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Configurable Advisory Thresholds</h3>
+      </div>
+      <form id="irrigationThresholdForm" class="small">
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label fw-bold">Critical Low Moisture (%)</label>
+            <input type="number" step="0.5" class="form-control form-control-sm" id="thrCritLow" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-bold">Low Moisture Warning (%)</label>
+            <input type="number" step="0.5" class="form-control form-control-sm" id="thrLow" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-bold">Upper Moisture Limit (%)</label>
+            <input type="number" step="0.5" class="form-control form-control-sm" id="thrHigh" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-bold">High Temp Factor (&deg;C)</label>
+            <input type="number" step="0.5" class="form-control form-control-sm" id="thrTemp" required>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-bold">Low Humidity Boost Threshold (%)</label>
+            <input type="number" step="0.5" class="form-control form-control-sm" id="thrHum" required>
+          </div>
+        </div>
+        <button type="submit" class="btn-agri w-100 mt-2">Save Irrigation Thresholds</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="agri-card">
+  <div class="agri-card-header">
+    <h3 class="agri-card-title">Future Closed-Loop Irrigation Automation Architecture</h3>
+  </div>
+  <p class="small text-muted mb-2">
+    Currently operating strictly in <strong>Advisory-Only Mode</strong>. No relay module, water pump, or solenoid valve is assumed installed.
+    When compatible automation hardware is later added via the <a href="/future-expansion" class="text-success">Future Expansion</a> module, the platform tracks physical relay feedback and water-level/flow interlocks before confirming actuation.
+  </p>
+  <div id="irrigationActuatorStatus" class="small"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, showToast, sourcePill, escapeHtml } = window.AgriApp;
+
+  async function loadIrrigation() {
+    try {
+      const data = await api("/api/advisory/irrigation");
+      const badgeEl = document.getElementById("irrigationModeBadge");
+      badgeEl.innerHTML = `<span class="status-badge badge-planned">${escapeHtml(data.automation.mode)}</span>`;
+
+      const alertMap = {
+        critical: "alert-danger",
+        warning: "alert-warning",
+        success: "alert-success",
+        info: "alert-info",
+      };
+      const cls = alertMap[data.urgency] || "alert-info";
+
+      const inputs = data.inputs || {};
+      const chip = (label, sensor) => {
+        if (!sensor || sensor.current_value === null) {
+          return `<div class="col-6 col-md-3"><div class="p-2 border rounded bg-light small"><div class="text-muted">${label}</div><strong>Unavailable</strong></div></div>`;
+        }
+        const val = sensor.unit === "boolean" ? (sensor.current_value ? "Rain/Wet" : "Dry") : `${sensor.current_value} ${sensor.unit}`;
+        return `<div class="col-6 col-md-3"><div class="p-2 border rounded bg-light small"><div class="text-muted">${label}</div><strong>${escapeHtml(val)}</strong><div>${sourcePill(sensor.data_source)}</div></div></div>`;
+      };
+
+      document.getElementById("irrigationMainBox").innerHTML = `
+        <div class="alert ${cls} fw-bold">${escapeHtml(data.recommendation)}</div>
+        <div class="row g-2 mb-3">
+          ${chip("Soil Moisture", inputs.soil_moisture)}
+          ${chip("Temperature", inputs.temperature)}
+          ${chip("Humidity", inputs.humidity)}
+          ${chip("Rain Detection", inputs.rain_detected)}
+        </div>
+        <h6 class="fw-bold small text-uppercase text-muted">Decision Reasoning</h6>
+        <ul class="small mb-2">${(data.reasons || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>
+      `;
+
+      const thr = data.thresholds || {};
+      document.getElementById("thrCritLow").value = thr.moisture_critical_low;
+      document.getElementById("thrLow").value = thr.moisture_low;
+      document.getElementById("thrHigh").value = thr.moisture_adequate_high;
+      document.getElementById("thrTemp").value = thr.high_temp_boost;
+      document.getElementById("thrHum").value = thr.low_humidity_boost;
+
+      document.getElementById("irrigationActuatorStatus").innerHTML = `
+        <div class="alert alert-secondary mb-0">
+          <i class="fa-solid fa-shield-halved me-1"></i>
+          ${escapeHtml(data.automation.note)}
+        </div>
+      `;
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("irrigationThresholdForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await api("/api/advisory/irrigation/thresholds", {
+        method: "PUT",
+        body: JSON.stringify({
+          moisture_critical_low: Number(document.getElementById("thrCritLow").value),
+          moisture_low: Number(document.getElementById("thrLow").value),
+          moisture_adequate_high: Number(document.getElementById("thrHigh").value),
+          high_temp_boost: Number(document.getElementById("thrTemp").value),
+          low_humidity_boost: Number(document.getElementById("thrHum").value),
+        }),
+      });
+      showToast("Saved irrigation advisory thresholds.");
+      loadIrrigation();
+    });
+    loadIrrigation();
+  });
+})();
+</script>
+{% endblock %}
