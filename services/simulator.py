@@ -169,9 +169,15 @@ class SensorSimulator:
         ):
             return None
         cal = (sensor.configuration or {}).get("calibration") or {}
-        raw_dry = float(cal.get("raw_dry", 3200))
-        raw_wet = float(cal.get("raw_wet", 1350))
-        raw = raw_dry - (float(calibrated_val) / 100.0) * (raw_dry - raw_wet)
+        raw_dry = cal.get("raw_dry")
+        raw_wet = cal.get("raw_wet")
+        if raw_dry is None or raw_wet is None:
+            return None
+        dry_f = float(raw_dry)
+        wet_f = float(raw_wet)
+        if dry_f == wet_f:
+            return None
+        raw = dry_f - (float(calibrated_val) / 100.0) * (dry_f - wet_f)
         return round(raw, 0)
 
     def step_sensor(self, session: Session, sensor_id: str) -> dict:

@@ -3,10 +3,14 @@
 <div class="agri-card mb-4">
   <div class="agri-card-header flex-wrap">
     <div>
-      <h2 class="agri-card-title">Buzzer & RGB LED Physical Alert Output Preview</h2>
-      <div class="small text-muted">Hardware indicator states are isolated from simulation and include buzzer cooldown safety.</div>
+      <h2 class="agri-card-title">3V Active Buzzer &amp; RGB LED Alert Output Status</h2>
+      <div class="small text-muted">Hardware indicator states combine backend alert rules with firmware-reported verification status.</div>
     </div>
-    <button class="btn-agri-outline btn-sm" id="btnMuteBuzzerPage">Mute Buzzer 15m</button>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn-agri-outline btn-sm" id="btnMuteBuzzerPage">Mute Buzzer 15m</button>
+      <button class="btn-agri-outline btn-sm d-none" id="btnUnmuteBuzzerPage">Unmute Buzzer</button>
+      <button class="btn-agri-outline btn-sm" id="btnToggleSoundPage">Disable Alert Sound</button>
+    </div>
   </div>
   <div id="alertIndicatorsBox" class="row g-3 small"></div>
 </div>
@@ -58,23 +62,40 @@
 
       const ind = data.hardware_indicators;
       if (ind) {
+        const muteBtn = document.getElementById("btnMuteBuzzerPage");
+        const unmuteBtn = document.getElementById("btnUnmuteBuzzerPage");
+        const soundBtn = document.getElementById("btnToggleSoundPage");
+        if (muteBtn && unmuteBtn) {
+          muteBtn.classList.toggle("d-none", Boolean(ind.buzzer.muted));
+          unmuteBtn.classList.toggle("d-none", !Boolean(ind.buzzer.muted));
+        }
+        if (soundBtn) {
+          soundBtn.textContent = ind.buzzer.sound_enabled ? "Disable Alert Sound" : "Enable Alert Sound";
+          soundBtn.dataset.enabled = String(Boolean(ind.buzzer.sound_enabled));
+        }
+
         document.getElementById("alertIndicatorsBox").innerHTML = `
           <div class="col-md-6">
             <div class="p-3 border rounded bg-light d-flex align-items-center gap-3">
               <span class="led-dot" style="width:24px;height:24px;background:${escapeHtml(ind.rgb_led.hex)};"></span>
               <div>
-                <div class="fw-bold">RGB LED State: ${escapeHtml(ind.rgb_led.color)} (${escapeHtml(ind.rgb_led.state)})</div>
-                <div class="text-muted">Red: ${ind.rgb_led.pins.red} &bull; Green: ${ind.rgb_led.pins.green} &bull; Blue: ${ind.rgb_led.pins.blue}</div>
+                <div class="fw-bold">RGB LED: ${escapeHtml(ind.rgb_led.color)} (${escapeHtml(ind.rgb_led.state)}) &bull; Mode: ${escapeHtml(ind.rgb_led.alert_mode || "NORMAL")}</div>
+                <div class="text-muted">Firmware Status: ${ind.rgb_led.reported_state && ind.rgb_led.reported_state !== "NOT_REPORTED" ? `Reported (${escapeHtml(ind.rgb_led.reported_color || "UNKNOWN")})` : "Not reported by firmware"}</div>
+                <div class="text-muted">Red: ${escapeHtml(ind.rgb_led.pins.red)} &bull; Green: ${escapeHtml(ind.rgb_led.pins.green)} &bull; Blue: ${escapeHtml(ind.rgb_led.pins.blue)}</div>
               </div>
             </div>
           </div>
           <div class="col-md-6">
             <div class="p-3 border rounded bg-light">
-              <div class="fw-bold">Buzzer (${ind.buzzer.pin}): ${ind.buzzer.recommended_active ? "ACTIVE ALERT" : "STANDBY"}</div>
+              <div class="fw-bold">3V Active Buzzer (${escapeHtml(ind.buzzer.pin)}): Pattern ${escapeHtml(ind.buzzer.pattern || "OFF")}</div>
               <div class="text-muted">
-                Cooldown: ${ind.buzzer.cooldown_seconds}s (Remaining: ${ind.buzzer.cooldown_remaining_seconds}s) &bull;
-                Max pulse: ${ind.buzzer.max_pulse_seconds}s &bull;
-                Command dispatched: ${ind.buzzer.hardware_command_dispatched ? "Yes" : "No (Advisory Preview)"}
+                Sound: <strong>${ind.buzzer.sound_enabled ? "Enabled" : "Disabled"}</strong> &bull;
+                ${ind.buzzer.muted ? "<strong class='text-warning'>Muted</strong>" : "Unmuted"} &bull;
+                Cooldown: ${ind.buzzer.cooldown_remaining_seconds}s / ${ind.buzzer.cooldown_seconds}s
+              </div>
+              <div class="text-muted">
+                Firmware Output: <code>${escapeHtml(ind.buzzer.reported_output_state)}</code> &bull;
+                Last reason: ${escapeHtml(ind.buzzer.last_reason || "None")}
               </div>
             </div>
           </div>
@@ -130,6 +151,20 @@
         body: JSON.stringify({ minutes: 15 }),
       });
       showToast("Buzzer muted for 15 minutes.");
+      loadAlertsPage();
+    });
+    document.getElementById("btnUnmuteBuzzerPage")?.addEventListener("click", async () => {
+      await api("/api/hardware-indicators/unmute-buzzer", { method: "POST" });
+      showToast("Buzzer unmuted.");
+      loadAlertsPage();
+    });
+    document.getElementById("btnToggleSoundPage")?.addEventListener("click", async (e) => {
+      const currentlyEnabled = e.currentTarget.dataset.enabled !== "false";
+      await api("/api/hardware-indicators/sound", {
+        method: "POST",
+        body: JSON.stringify({ enabled: !currentlyEnabled }),
+      });
+      showToast(`Alert sound ${!currentlyEnabled ? "enabled" : "disabled"}.`);
       loadAlertsPage();
     });
     loadAlertsPage();

@@ -42,14 +42,18 @@ class SensorDataService:
         """Compute calibrated engineering value from raw or reported reading."""
         cal = (sensor.configuration or {}).get("calibration") or {}
 
-        # Capacitive soil moisture two-point ADC calibration if raw_value provided without value
+        # Two-point soil moisture ADC calibration (handles normal and inverted ADC relationships)
         if value is None and raw_value is not None:
             raw_dry = cal.get("raw_dry")
             raw_wet = cal.get("raw_wet")
-            if raw_dry is not None and raw_wet is not None and float(raw_dry) != float(raw_wet):
-                pct = ((float(raw_dry) - float(raw_value)) / (float(raw_dry) - float(raw_wet))) * 100.0
-                value = round(max(0.0, min(100.0, pct)), 2)
-                return value, float(raw_value)
+            if raw_dry is not None and raw_wet is not None:
+                dry_f = float(raw_dry)
+                wet_f = float(raw_wet)
+                if dry_f != wet_f:
+                    pct = ((dry_f - float(raw_value)) / (dry_f - wet_f)) * 100.0
+                    value = round(max(0.0, min(100.0, pct)), 2)
+                    return value, float(raw_value)
+            return None, float(raw_value)
 
         if value is not None:
             scale = float(cal.get("scale", 1.0) or 1.0)
@@ -242,22 +246,25 @@ class SensorDataService:
             )
             session.add(row)
 
-            # Update latest snapshot on Sensor registry row
-            sensor.current_value = numeric_val
-            sensor.current_raw_value = raw_val
-            sensor.current_text_value = text_val
-            sensor.last_updated = reading_ts
-            sensor.data_source = source
-            sensor.status = "SIMULATED" if source == "simulated" else "CONNECTED"
+            # Update latest snapshot on Sensor registry row (ignore stale out-of-order timestamps)
+            is_fresh = abs((utc_now() - reading_ts).total_seconds()) <= Config.SENSOR_STALE_SECONDS
+            if sensor.last_updated is None or reading_ts >= sensor.last_updated:
+                sensor.current_value = numeric_val
+                sensor.current_raw_value = raw_val
+                sensor.current_text_value = text_val
+                sensor.last_updated = reading_ts
+                sensor.data_source = source
+                sensor.status = "SIMULATED" if source == "simulated" else "CONNECTED"
 
-            # Evaluate alert thresholds
-            eval_value = (
-                bool(round(numeric_val))
-                if (sensor.unit == "boolean" and numeric_val is not None)
-                else numeric_val
-            )
-            alerts = AlertEngine.evaluate_reading(session, sensor, eval_value, source)
-            triggered_alerts.extend(alerts)
+            # Evaluate alert thresholds only on non-stale readings
+            if is_fresh:
+                eval_value = (
+                    bool(round(numeric_val))
+                    if (sensor.unit == "boolean" and numeric_val is not None)
+                    else numeric_val
+                )
+                alerts = AlertEngine.evaluate_reading(session, sensor, eval_value, source)
+                triggered_alerts.extend(alerts)
 
             accepted.append(
                 {
@@ -274,10 +281,14 @@ class SensorDataService:
                 }
             )
 
+        if isinstance(payload.get("hardware_status"), dict):
+            AlertEngine.record_reported_hardware_status(session, device, payload["hardware_status"])
+
         if accepted:
             DeviceManager.touch_device(session, device, mode=source)
 
         session.flush()
+        indicators = AlertEngine.get_hardware_indicator_state(session)
         return {
             "device_id": device.device_id,
             "accepted_count": len(accepted),
@@ -287,6 +298,7 @@ class SensorDataService:
             "unknown_sensors": unknown_sensors,
             "rejected": rejected,
             "alerts_triggered": triggered_alerts,
+            "indicator_command": indicators["indicator_command"],
         }
 
     @staticmethod

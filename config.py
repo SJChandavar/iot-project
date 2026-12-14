@@ -27,7 +27,7 @@ class Config:
     REQUIRE_DEVICE_AUTH = (
         os.environ.get("REQUIRE_DEVICE_AUTH", "true").lower() == "true"
     )
-    SENSOR_STALE_SECONDS = int(os.environ.get("SENSOR_STALE_SECONDS", "120"))
+    SENSOR_STALE_SECONDS = int(os.environ.get("SENSOR_STALE_SECONDS", "30"))
     MAX_FUTURE_TIMESTAMP_SECONDS = 300
 
     # Alert & hardware indicator safety settings
@@ -42,16 +42,17 @@ class Config:
         "CROP_MODEL_PATH", os.path.join(ML_DIR, "crop_model.pkl")
     )
 
-    # Default hardware pin profile (configurable, not hardcoded globally)
-    DEFAULT_ESP32_PIN_PROFILE = {
-        "soil_moisture_adc": "GPIO 34",
-        "dht11_data": "GPIO 4",
-        "fc37_digital": "GPIO 27",
-        "buzzer_pwm": "GPIO 25",
-        "rgb_red": "GPIO 18",
-        "rgb_green": "GPIO 19",
-        "rgb_blue": "GPIO 21",
+    # Default hardware pin profile for NodeMCU V3 ESP8266 (configurable, not hardcoded globally)
+    DEFAULT_HARDWARE_PIN_PROFILE = {
+        "soil_moisture_adc": "A0",
+        "dht11_data": "D2 (GPIO4)",
+        "fc37_digital": "D5 (GPIO14)",
+        "rgb_red": "D1 (GPIO5)",
+        "rgb_green": "D6 (GPIO12)",
+        "rgb_blue": "D7 (GPIO13)",
+        "buzzer_digital": "D0 (GPIO16)",
     }
+    DEFAULT_ESP32_PIN_PROFILE = DEFAULT_HARDWARE_PIN_PROFILE
 
 
 class TestConfig(Config):

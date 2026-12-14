@@ -8,8 +8,8 @@ This guide explains how to integrate future hardware (e.g., BH1750 light intensi
 
 Plug-and-play hardware auto-discovery is **not** possible for arbitrary analog, I2C, UART, or RS485 agricultural probes. Adding new hardware always requires:
 
-1. **Physical wiring** within ESP32 3.3V electrical limits.
-2. **ESP32 firmware driver logic** to read the sensor and format its reading.
+1. **Physical wiring** within NodeMCU ESP8266 3.3V electrical limits (note GPIO availability when `A0`, `D2`, `D5` are used).
+2. **Firmware driver logic** (`firmware/esp8266/smart_agri_esp8266.ino`) to read the sensor and format its reading.
 3. **Sensor registration** in the dashboard (or via `POST /api/sensors/register`) with unit, calibration, and thresholds.
 
 Once registered and supported in firmware, the backend ingestion pipeline, SQLite storage, alert engine, historical analytics, CSV export, and dynamic dashboard widgets handle the new sensor automatically.
@@ -23,11 +23,10 @@ Once registered and supported in firmware, the backend ingestion pipeline, SQLit
 2. Locate **Light Intensity Sensor BH1750** under **Weather and Environment**.
 3. Click **Details** to inspect its hardware requirements (`3.3V I2C`, default address `0x23`), expected JSON format, and dashboard widget type.
 
-### Step 2: Connect Hardware Safely to ESP32
-- Wire `VCC -> 3.3V`, `GND -> GND`, `SDA -> GPIO 21`, `SCL -> GPIO 22`.
-- **Warning:** If `GPIO 21` is currently assigned to the RGB LED Blue channel, reassign the RGB Blue pin (for example to `GPIO 13`) in `smart_agri_esp32.ino` and your device profile before connecting I2C.
+### Step 2: Connect Hardware Safely to NodeMCU ESP8266 / Expansion Node
+- Wire `VCC -> 3.3V`, `GND -> GND`, `SDA` and `SCL` to free 3.3V I2C GPIOs (note: on `ESP32_01`, `D2` (`GPIO4`) is occupied by DHT11, so either use a dedicated expansion node `ESP32_02`, or pass `Wire.begin(sda_pin, scl_pin)` on free pins / reassign DHT11).
 
-### Step 3: Add Firmware Driver Support (`firmware/esp32/smart_agri_esp32.ino`)
+### Step 3: Add Firmware Driver Support (`firmware/esp8266/smart_agri_esp8266.ino`)
 Install the `BH1750` Arduino library and append its reading to the `readings` JSON array:
 
 ```cpp

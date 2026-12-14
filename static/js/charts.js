@@ -3,7 +3,15 @@
  */
 (() => {
   const { api, showToast, statusBadge, sourcePill, formatTime, escapeHtml } = window.AgriApp;
-  let trendChart = null;
+  const charts = {};
+  let quickHours = "all";
+
+  function destroyChart(key) {
+    if (charts[key]) {
+      charts[key].destroy();
+      charts[key] = null;
+    }
+  }
 
   async function initFilters() {
     const sensorSel = document.getElementById("histSensorSelect");
@@ -27,12 +35,21 @@
     await loadAnalytics();
   }
 
-  function buildQueryParams() {
+  function buildQueryParams(overrideSensorId = null) {
     const params = new URLSearchParams();
-    const sid = document.getElementById("histSensorSelect")?.value;
+    const sid = overrideSensorId || document.getElementById("histSensorSelect")?.value;
     const did = document.getElementById("histDeviceSelect")?.value;
-    const start = document.getElementById("histStartDate")?.value;
+    let start = document.getElementById("histStartDate")?.value;
     const end = document.getElementById("histEndDate")?.value;
+
+    if (!start && quickHours !== "all") {
+      const hrs = Number(quickHours);
+      if (Number.isFinite(hrs) && hrs > 0) {
+        const dt = new Date(Date.now() - hrs * 3600 * 1000);
+        start = dt.toISOString();
+      }
+    }
+
     if (sid && sid !== "all") params.set("sensor_id", sid);
     if (did && did !== "all") params.set("device_id", did);
     if (start) params.set("start_date", start);
@@ -44,12 +61,22 @@
   async function loadAnalytics() {
     try {
       const qs = buildQueryParams();
-      const [histRes, alertRes] = await Promise.all([
+      const [histRes, tempRes, humRes, soilRes, rainRes, alertRes] = await Promise.all([
         api(`/api/sensor-data/history?${qs}`),
+        api(`/api/sensor-data/history?${buildQueryParams("temperature_01")}`),
+        api(`/api/sensor-data/history?${buildQueryParams("humidity_01")}`),
+        api(`/api/sensor-data/history?${buildQueryParams("soil_moisture_01")}`),
+        api(`/api/sensor-data/history?${buildQueryParams("rain_01")}`),
         api("/api/alerts?limit=40"),
       ]);
+
       const readings = histRes.readings || [];
       renderChart(readings);
+      renderSingleSeriesChart("temp", "chartTempHistory", tempRes.readings || [], "Temperature (°C)", "#dc2626");
+      renderSingleSeriesChart("hum", "chartHumidityHistory", humRes.readings || [], "Humidity (%)", "#0284c7");
+      renderSoilMoistureChart(soilRes.readings || []);
+      renderRawAdcChart(soilRes.readings || []);
+      renderRainChart(rainRes.readings || []);
       renderReadingsTable(readings);
       renderAlertHistory(alertRes.alerts || []);
     } catch (err) {
@@ -60,7 +87,7 @@
   function renderChart(readings) {
     const canvas = document.getElementById("analyticsTrendChart");
     if (!canvas || !window.Chart) return;
-    if (trendChart) trendChart.destroy();
+    destroyChart("combined");
 
     const grouped = {};
     readings.forEach((r) => {
@@ -88,7 +115,7 @@
       };
     });
 
-    trendChart = new Chart(canvas, {
+    charts.combined = new Chart(canvas, {
       type: "line",
       data: { labels, datasets },
       options: {
@@ -99,27 +126,158 @@
     });
   }
 
+  function renderSingleSeriesChart(key, canvasId, readings, label, color) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !window.Chart) return;
+    destroyChart(key);
+
+    const pts = readings.filter((r) => r.value !== null && r.value !== undefined);
+    charts[key] = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: pts.map((r) => new Date(r.timestamp).toLocaleTimeString()),
+        datasets: [
+          {
+            label,
+            data: pts.map((r) => r.value),
+            borderColor: color,
+            backgroundColor: "transparent",
+            tension: 0.25,
+          },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false },
+    });
+  }
+
+  function renderSoilMoistureChart(readings) {
+    const canvas = document.getElementById("chartSoilMoistureHistory");
+    const noteEl = document.getElementById("soilMoistureChartNote");
+    if (!canvas || !window.Chart) return;
+    destroyChart("soilPct");
+
+    const pts = readings.filter((r) => r.value !== null && r.value !== undefined);
+    if (noteEl) {
+      noteEl.textContent = pts.length
+        ? ""
+        : "No calibrated soil moisture (%) values in this range. Uncalibrated raw ADC readings are displayed in the Raw Soil ADC chart.";
+    }
+
+    charts.soilPct = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: pts.map((r) => new Date(r.timestamp).toLocaleTimeString()),
+        datasets: [
+          {
+            label: "Soil Moisture (%)",
+            data: pts.map((r) => r.value),
+            borderColor: "#059669",
+            backgroundColor: "rgba(16, 185, 129, 0.14)",
+            fill: true,
+            tension: 0.25,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { min: 0, max: 100 } },
+      },
+    });
+  }
+
+  function renderRawAdcChart(readings) {
+    const canvas = document.getElementById("analyticsRawAdcChart");
+    if (!canvas || !window.Chart) return;
+    destroyChart("rawAdc");
+
+    const rawPoints = readings.filter((r) => r.raw_value !== null && r.raw_value !== undefined);
+    charts.rawAdc = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: rawPoints.map((r) => new Date(r.timestamp).toLocaleTimeString()),
+        datasets: [
+          {
+            label: "Raw Soil ADC (A0)",
+            data: rawPoints.map((r) => r.raw_value),
+            borderColor: "#d97706",
+            backgroundColor: "rgba(217, 119, 6, 0.12)",
+            fill: true,
+            tension: 0.25,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: false, title: { display: true, text: "ADC Count" } } },
+      },
+    });
+  }
+
+  function renderRainChart(readings) {
+    const canvas = document.getElementById("chartRainHistory");
+    if (!canvas || !window.Chart) return;
+    destroyChart("rain");
+
+    const pts = readings.filter((r) => r.value !== null && r.value !== undefined);
+    charts.rain = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: pts.map((r) => new Date(r.timestamp).toLocaleTimeString()),
+        datasets: [
+          {
+            label: "Rain Detected (1 = Rain/Wet, 0 = Dry)",
+            data: pts.map((r) => (r.value ? 1 : 0)),
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37, 99, 235, 0.14)",
+            stepped: true,
+            fill: true,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            min: 0,
+            max: 1,
+            ticks: { stepSize: 1 },
+          },
+        },
+      },
+    });
+  }
+
   function renderReadingsTable(readings) {
     const tbody = document.getElementById("analyticsReadingsBody");
     if (!tbody) return;
     const recent = [...readings].reverse().slice(0, 60);
     if (!recent.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">No readings match the selected filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">No readings match the selected filters.</td></tr>`;
       return;
     }
     tbody.innerHTML = recent
-      .map(
-        (r) => `
+      .map((r) => {
+        const valText =
+          r.value === null || r.value === undefined
+            ? `<span class="text-muted">--</span>`
+            : `<strong>${escapeHtml(r.value)}</strong> ${escapeHtml(r.unit)}`;
+        const rawText =
+          r.raw_value === null || r.raw_value === undefined ? "--" : escapeHtml(r.raw_value);
+        return `
         <tr>
           <td class="small">${escapeHtml(formatTime(r.timestamp))}</td>
           <td><code>${escapeHtml(r.sensor_id)}</code></td>
           <td>${escapeHtml(r.device_id || "-")}</td>
-          <td><strong>${escapeHtml(r.value)}</strong> ${escapeHtml(r.unit)}</td>
+          <td>${valText}</td>
+          <td class="small">${rawText}</td>
           <td>${sourcePill(r.data_source)}</td>
           <td><span class="badge bg-light text-dark border">${escapeHtml(r.quality_status)}</span></td>
         </tr>
-      `
-      )
+      `;
+      })
       .join("");
   }
 
@@ -147,6 +305,19 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("#histQuickRangeBtns button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#histQuickRangeBtns button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        quickHours = btn.dataset.hours;
+        if (quickHours !== "all") {
+          document.getElementById("histStartDate").value = "";
+          document.getElementById("histEndDate").value = "";
+        }
+        loadAnalytics();
+      });
+    });
+
     document.getElementById("btnApplyAnalytics")?.addEventListener("click", loadAnalytics);
     document.getElementById("btnExportCsv")?.addEventListener("click", () => {
       const qs = buildQueryParams();

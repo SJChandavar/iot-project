@@ -91,24 +91,24 @@ SENSOR_CATALOG = [
     # A. Soil Monitoring
     # =========================================================================
     _entry(
-        "capacitive_soil_moisture",
-        "Capacitive Soil Moisture Sensor v1.2",
+        "resistive_soil_moisture",
+        "Resistive Soil Moisture Sensor",
         "soil",
         "soil_moisture",
         "%",
-        "Measures volumetric root-zone moisture without galvanic probe corrosion.",
-        "Trigger irrigation advisories when root-zone moisture falls below crop threshold.",
+        "Resistive soil moisture sensor using an analog probe to estimate soil moisture. Raw ADC readings require calibration using dry and wet soil reference values.",
+        "Monitor soil moisture trends and trigger irrigation advisories once calibrated with dry/wet soil reference values.",
         purchased_initially=True,
         simulation_supported=True,
         supported_interfaces=["ADC"],
         default_interface="ADC",
-        default_pin="GPIO 34",
-        hardware_requirements="3.3V VCC, analog output connected to ADC1 pin (GPIO 32-39); calibrate dry-in-air vs wet-in-water ADC counts.",
-        esp32_integration="Read analogRead(34) (0-4095) and map calibrated dry/wet bounds to 0-100%, or send raw_value for server calibration.",
+        default_pin="A0",
+        hardware_requirements="3.3V VCC, GND, analog output (AO) connected to NodeMCU ESP8266 A0 (0-1023/1024 raw ADC). DO not connected.",
+        esp32_integration="Read analogRead(A0) on NodeMCU ESP8266 and send raw_value in JSON to /api/sensor-data; server computes % once raw_dry and raw_wet are calibrated.",
         widget_type="percentage_gauge",
         default_thresholds={"crit_low": 25.0, "warn_low": 35.0, "warn_high": 85.0},
         simulation_profile={"min": 18.0, "max": 82.0, "base": 48.0, "step": 1.8},
-        calibration_defaults={"raw_dry": 3200, "raw_wet": 1350, "scale": 1.0, "offset": 0.0},
+        calibration_defaults={"raw_dry": None, "raw_wet": None, "scale": 1.0, "offset": 0.0},
     ),
     _entry(
         "soil_temperature",
@@ -213,9 +213,9 @@ SENSOR_CATALOG = [
         simulation_supported=True,
         supported_interfaces=["Digital", "GPIO"],
         default_interface="Digital",
-        default_pin="GPIO 4",
-        hardware_requirements="3.3V power, 10 kOhm pull-up resistor (often built onto module PCB), max 0.5-1 Hz polling.",
-        esp32_integration="Use Adafruit DHT library on GPIO 4 (dht.readTemperature()) and report Celsius.",
+        default_pin="D2",
+        hardware_requirements="3.3V power (VCC -> 3V3), OUT -> D2 (NodeMCU ESP8266), GND -> GND; max 0.5-1 Hz polling.",
+        esp32_integration="Use Adafruit DHT library on pin D2 (dht.readTemperature()) and report Celsius.",
         widget_type="temperature",
         default_thresholds={"warn_low": 10.0, "warn_high": 36.0, "crit_high": 42.0},
         simulation_profile={"min": 16.0, "max": 41.0, "base": 28.5, "step": 0.6},
@@ -232,9 +232,9 @@ SENSOR_CATALOG = [
         simulation_supported=True,
         supported_interfaces=["Digital", "GPIO"],
         default_interface="Digital",
-        default_pin="GPIO 4",
-        hardware_requirements="Shares single-wire data line on GPIO 4 with DHT11 temperature element.",
-        esp32_integration="Use dht.readHumidity() on GPIO 4 and include in batch payload.",
+        default_pin="D2",
+        hardware_requirements="Shares single-wire data line on D2 with DHT11 temperature element.",
+        esp32_integration="Use dht.readHumidity() on pin D2 and include in batch payload.",
         widget_type="percentage_gauge",
         default_thresholds={"crit_low": 25.0, "warn_low": 35.0, "warn_high": 88.0},
         simulation_profile={"min": 28.0, "max": 92.0, "base": 64.0, "step": 1.5},
@@ -315,9 +315,9 @@ SENSOR_CATALOG = [
         simulation_supported=True,
         supported_interfaces=["GPIO", "ADC"],
         default_interface="GPIO",
-        default_pin="GPIO 27",
-        hardware_requirements="Power comparator board at 3.3V ONLY so DO/AO never exceed 3.3V on ESP32 GPIO.",
-        esp32_integration="Read digitalRead(27) (active LOW on most FC-37 boards) and convert to boolean true/false.",
+        default_pin="D5",
+        hardware_requirements="Power MH-RD comparator board at 3.3V; connect DO -> D5 (AO not connected). Active LOW: LOW = Rain detected, HIGH = No rain.",
+        esp32_integration="Read digitalRead(D5) == LOW (active LOW on MH-RD comparator) and send boolean true/false.",
         widget_type="status",
         default_thresholds={"alert_on_true": True},
         simulation_profile={"probability": 0.12},
@@ -707,8 +707,12 @@ SENSOR_CATALOG = [
 
 
 CATALOG_BY_KEY = {item["catalog_key"]: item for item in SENSOR_CATALOG}
+CATALOG_KEY_ALIASES = {
+    "capacitive_soil_moisture": "resistive_soil_moisture",
+}
 
 
 def get_catalog_item(catalog_key: str) -> dict | None:
-    """Return catalog specification by key, or None."""
-    return CATALOG_BY_KEY.get(catalog_key)
+    """Return catalog specification by key (supporting legacy aliases), or None."""
+    resolved = CATALOG_KEY_ALIASES.get(catalog_key, catalog_key)
+    return CATALOG_BY_KEY.get(resolved)

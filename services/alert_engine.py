@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from config import Config
 from models import Alert, Device, Sensor, SystemSetting, format_iso_utc, utc_now
@@ -98,6 +99,7 @@ class AlertEngine:
                 )
                 if alert:
                     created.append(alert.to_dict())
+                    cls._update_buzzer_latch(session, alert)
             return created
 
         # Numeric thresholds
@@ -156,7 +158,7 @@ class AlertEngine:
         )
         if alert:
             created.append(alert.to_dict())
-            if triggered_severity == "Critical":
+            if triggered_severity in {"Critical", "Warning"}:
                 cls._update_buzzer_latch(session, alert)
         return created
 
@@ -267,6 +269,7 @@ class AlertEngine:
             "last_alert_id": alert.id,
             "last_reason": alert.alert_type,
             "muted_until": state.get("muted_until"),
+            "sound_enabled": state.get("sound_enabled", True),
         }
         if setting:
             setting.value = new_state
@@ -275,8 +278,22 @@ class AlertEngine:
             session.add(SystemSetting(key="buzzer_state", value=new_state, updated_at=now))
 
     @staticmethod
+    def record_reported_hardware_status(session: Session, device: Device, hw_status: dict) -> None:
+        """Persist actual RGB LED & buzzer state reported by device firmware."""
+        if not isinstance(hw_status, dict):
+            return
+        meta = dict(device.metadata_json or {})
+        meta["reported_hardware_status"] = {
+            "rgb_led": hw_status.get("rgb_led") if isinstance(hw_status.get("rgb_led"), dict) else {},
+            "buzzer": hw_status.get("buzzer") if isinstance(hw_status.get("buzzer"), dict) else {},
+            "reported_at": format_iso_utc(utc_now()),
+        }
+        device.metadata_json = meta
+        flag_modified(device, "metadata_json")
+
+    @staticmethod
     def get_hardware_indicator_state(session: Session) -> dict:
-        """Compute expected RGB LED & Buzzer state separately from simulation."""
+        """Compute alert indicator state, live rain status, and honest firmware-reported RGB/Buzzer status."""
         active_alerts = (
             session.query(Alert)
             .filter(Alert.acknowledged.is_(False))
@@ -286,22 +303,44 @@ class AlertEngine:
         critical_alerts = [a for a in active_alerts if a.severity == "Critical"]
         warning_alerts = [a for a in active_alerts if a.severity == "Warning"]
 
+        rain_sensor = session.get(Sensor, "rain_01")
+        rain_dict = rain_sensor.to_dict() if rain_sensor else None
+        rain_status = (
+            rain_dict.get("rain_status")
+            if rain_dict and rain_dict.get("rain_status")
+            else {"state": "DATA UNAVAILABLE", "color": "grey", "rain_detected": None}
+        )
+        is_raining = bool(rain_status.get("rain_detected") is True)
+
         if critical_alerts:
             rgb_color = "Red"
             rgb_label = "Critical"
             rgb_hex = "#dc2626"
+            alert_mode = "CRITICAL"
+            buzzer_pattern = "CRITICAL_BEEP"
         elif warning_alerts:
             rgb_color = "Yellow"
             rgb_label = "Warning"
-            rgb_hex = "#d97706"
+            rgb_hex = "#eab308"
+            alert_mode = "WARNING"
+            buzzer_pattern = "WARNING_BEEP"
+        elif is_raining:
+            rgb_color = "Yellow"
+            rgb_label = "Rain Detected"
+            rgb_hex = "#eab308"
+            alert_mode = "RAIN_DETECTED"
+            buzzer_pattern = "WARNING_BEEP"
         else:
             rgb_color = "Green"
             rgb_label = "Normal"
             rgb_hex = "#16a34a"
+            alert_mode = "NORMAL"
+            buzzer_pattern = "OFF"
 
         buzzer_setting = session.get(SystemSetting, "buzzer_state")
         bstate = dict(buzzer_setting.value) if buzzer_setting else {}
         now = utc_now()
+        sound_enabled = bool(bstate.get("sound_enabled", True))
 
         cooldown_remaining = 0
         last_trig = bstate.get("last_triggered_at")
@@ -323,41 +362,141 @@ class AlertEngine:
             except ValueError:
                 pass
 
-        # Hardware command is only active when unacknowledged critical alerts exist & not muted
-        buzzer_recommended = bool(critical_alerts) and not is_muted
+        if not sound_enabled or is_muted:
+            effective_pattern = "OFF"
+        else:
+            effective_pattern = buzzer_pattern
+
+        buzzer_recommended = bool(critical_alerts or warning_alerts or is_raining) and sound_enabled and not is_muted
         hardware_devices = (
             session.query(Device).filter(Device.operating_mode == "HARDWARE").count()
         )
 
+        primary_dev = session.get(Device, "ESP32_01")
+        reported = (
+            (primary_dev.metadata_json or {}).get("reported_hardware_status")
+            if primary_dev
+            else None
+        ) or {}
+        rep_rgb = reported.get("rgb_led") or {}
+        rep_buz = reported.get("buzzer") or {}
+        reported_at = reported.get("reported_at")
+
+        # Check whether firmware explicitly reported hardware_status recently
+        has_rgb_report = bool(rep_rgb)
+        has_buz_report = bool(rep_buz)
+
+        rgb_hw_enabled = rep_rgb.get("hardware_enabled") if has_rgb_report else None
+        rgb_verified = bool(rep_rgb.get("verified", False)) if has_rgb_report else False
+        rgb_active = rep_rgb.get("active") if has_rgb_report else None
+        rgb_reported_color = rep_rgb.get("color") if has_rgb_report else None
+        rgb_reported_state = (
+            rep_rgb.get("state", "REPORTED_BY_FIRMWARE")
+            if has_rgb_report
+            else "NOT_REPORTED"
+        )
+
+        buz_hw_enabled = rep_buz.get("hardware_enabled") if has_buz_report else None
+        buz_verified = bool(rep_buz.get("verified", False)) if has_buz_report else False
+        buz_reported_output = rep_buz.get("output_state", "OFF") if has_buz_report else "NOT_REPORTED"
+
+        if not sound_enabled:
+            effective_rgb_state = "Disabled" if not active_alerts and not is_raining else rgb_label
+        else:
+            effective_rgb_state = rgb_label
+
+        if hardware_devices == 0:
+            mode_note = "Advisory preview only — primary controller is in SIMULATION/OFFLINE mode."
+        elif has_rgb_report:
+            mode_note = "NodeMCU ESP8266 in HARDWARE mode with firmware-reported RGB LED state."
+        else:
+            mode_note = (
+                "NodeMCU ESP8266 in HARDWARE mode. Firmware has not reported physical RGB LED state "
+                "in telemetry; rain status is tracked separately from live rain_01 readings."
+            )
+
         return {
+            "rain_status": rain_status,
             "rgb_led": {
                 "color": rgb_color,
-                "state": rgb_label,
+                "state": effective_rgb_state,
+                "alert_mode": alert_mode,
                 "hex": rgb_hex,
+                "hardware_enabled": rgb_hw_enabled,
+                "verified": rgb_verified,
+                "active": rgb_active,
+                "common_type": rep_rgb.get("common_type", "common_cathode" if has_rgb_report else "unreported"),
+                "reported_color": rgb_reported_color,
+                "reported_state": rgb_reported_state,
+                "reported_at": reported_at,
                 "pins": {
-                    "red": "GPIO 18",
-                    "green": "GPIO 19",
-                    "blue": "GPIO 21",
+                    "red": Config.DEFAULT_HARDWARE_PIN_PROFILE["rgb_red"],
+                    "green": Config.DEFAULT_HARDWARE_PIN_PROFILE["rgb_green"],
+                    "blue": Config.DEFAULT_HARDWARE_PIN_PROFILE["rgb_blue"],
                 },
             },
             "buzzer": {
                 "recommended_active": buzzer_recommended,
-                "hardware_command_dispatched": False if hardware_devices == 0 else buzzer_recommended,
-                "pin": "GPIO 25",
+                "pattern": effective_pattern,
+                "sound_enabled": sound_enabled,
+                "hardware_enabled": bool(buz_hw_enabled),
+                "verified": buz_verified,
+                "hardware_command_dispatched": bool(hardware_devices > 0 and buz_hw_enabled and buzzer_recommended),
+                "reported_output_state": buz_reported_output,
+                "reported_pattern": rep_buz.get("pattern", "OFF"),
+                "reported_at": reported_at,
+                "pin": Config.DEFAULT_HARDWARE_PIN_PROFILE["buzzer_digital"],
                 "cooldown_seconds": Config.BUZZER_COOLDOWN_SECONDS,
                 "cooldown_remaining_seconds": cooldown_remaining,
                 "max_pulse_seconds": Config.BUZZER_MAX_ON_SECONDS,
                 "muted": is_muted,
+                "muted_until": bstate.get("muted_until"),
                 "last_triggered_at": last_trig,
                 "last_reason": bstate.get("last_reason"),
             },
+            "indicator_command": {
+                "rgb_color": rgb_color.upper(),
+                "alert_level": alert_mode,
+                "buzzer_pattern": effective_pattern,
+                "buzzer_muted": is_muted,
+                "sound_enabled": sound_enabled,
+                "cooldown_seconds": Config.BUZZER_COOLDOWN_SECONDS,
+            },
             "active_critical_count": len(critical_alerts),
             "active_warning_count": len(warning_alerts),
-            "mode_note": (
-                "Advisory preview only — no physical ESP32 hardware is currently in HARDWARE mode."
-                if hardware_devices == 0
-                else "Hardware command queue ready for connected ESP32."
-            ),
+            "mode_note": mode_note,
+        }
+
+    @staticmethod
+    def get_hardware_status_panel(session: Session) -> dict:
+        """Assemble full Hardware Status panel snapshot for NodeMCU, sensors, rain status, RGB LED, and buzzer."""
+        dev = session.get(Device, "ESP32_01")
+        sensors = (
+            session.query(Sensor)
+            .filter(Sensor.sensor_id.in_(["soil_moisture_01", "temperature_01", "humidity_01", "rain_01"]))
+            .all()
+        )
+        by_id = {s.sensor_id: s.to_dict() for s in sensors}
+        last_updates = [s["last_updated"] for s in by_id.values() if s.get("last_updated")]
+        latest_update = max(last_updates) if last_updates else (format_iso_utc(dev.last_seen) if dev else None)
+        indicators = AlertEngine.get_hardware_indicator_state(session)
+
+        return {
+            "controller": dev.to_dict(include_token=False) if dev else None,
+            "sensors": {
+                "soil_moisture": by_id.get("soil_moisture_01"),
+                "temperature": by_id.get("temperature_01"),
+                "humidity": by_id.get("humidity_01"),
+                "rain": by_id.get("rain_01"),
+            },
+            "rain_status": indicators["rain_status"],
+            "rgb_led": indicators["rgb_led"],
+            "buzzer": indicators["buzzer"],
+            "last_data_update": latest_update,
+            "environment_status": indicators["rgb_led"]["state"],
+            "active_critical_count": indicators["active_critical_count"],
+            "active_warning_count": indicators["active_warning_count"],
+            "mode_note": indicators["mode_note"],
         }
 
     @staticmethod
@@ -366,6 +505,36 @@ class AlertEngine:
         setting = session.get(SystemSetting, "buzzer_state")
         state = dict(setting.value) if setting else {}
         state["muted_until"] = format_iso_utc(now + timedelta(minutes=minutes))
+        state.setdefault("sound_enabled", True)
+        if setting:
+            setting.value = state
+            setting.updated_at = now
+        else:
+            session.add(SystemSetting(key="buzzer_state", value=state, updated_at=now))
+        session.flush()
+        return AlertEngine.get_hardware_indicator_state(session)
+
+    @staticmethod
+    def unmute_buzzer(session: Session) -> dict:
+        now = utc_now()
+        setting = session.get(SystemSetting, "buzzer_state")
+        state = dict(setting.value) if setting else {}
+        state["muted_until"] = None
+        state.setdefault("sound_enabled", True)
+        if setting:
+            setting.value = state
+            setting.updated_at = now
+        else:
+            session.add(SystemSetting(key="buzzer_state", value=state, updated_at=now))
+        session.flush()
+        return AlertEngine.get_hardware_indicator_state(session)
+
+    @staticmethod
+    def set_sound_enabled(session: Session, enabled: bool) -> dict:
+        now = utc_now()
+        setting = session.get(SystemSetting, "buzzer_state")
+        state = dict(setting.value) if setting else {}
+        state["sound_enabled"] = bool(enabled)
         if setting:
             setting.value = state
             setting.updated_at = now

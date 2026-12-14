@@ -1,4 +1,4 @@
-"""Device management and authentication service for ESP32 controllers."""
+"""Device management and authentication service for NodeMCU ESP8266 / ESP32 controllers."""
 
 import secrets
 from sqlalchemy.orm import Session
@@ -59,7 +59,7 @@ class DeviceManager:
             device_id=device_id,
             name=name,
             location=(data.get("location") or "Field Plot").strip(),
-            device_type=(data.get("device_type") or "ESP32 DevKit").strip(),
+            device_type=(data.get("device_type") or "NodeMCU V3 (ESP8266)").strip(),
             status=status,
             operating_mode=mode,
             firmware_version=(data.get("firmware_version") or "pending").strip(),

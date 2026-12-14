@@ -25,6 +25,7 @@ def dashboard_summary():
         total_readings = session.query(SensorReading).count()
         active_alerts = AlertEngine.list_alerts(session, acknowledged=False, limit=10)
         indicators = AlertEngine.get_hardware_indicator_state(session)
+        hardware_status = AlertEngine.get_hardware_status_panel(session)
         irrigation = AdvisoryService.get_irrigation_advisory(session)
         sim_status = simulator.status(session)
 
@@ -57,6 +58,7 @@ def dashboard_summary():
                 "active_alerts": active_alerts,
                 "active_alert_count": len(active_alerts),
                 "hardware_indicators": indicators,
+                "hardware_status": hardware_status,
                 "irrigation_advisory": irrigation,
                 "simulator": sim_status,
             }

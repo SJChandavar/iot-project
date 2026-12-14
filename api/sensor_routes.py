@@ -68,6 +68,9 @@ def reorder_sensors():
 @sensor_bp.get("/api/sensors/<sensor_id>")
 def get_sensor(sensor_id: str):
     with session_scope() as session:
+        AlertEngine.check_stale_sensors(
+            session, stale_seconds=current_app.config.get("SENSOR_STALE_SECONDS", 30)
+        )
         sensor = SensorManager.get_sensor(session, sensor_id)
         if not sensor:
             return jsonify({"error": f"Sensor '{sensor_id}' not found."}), 404

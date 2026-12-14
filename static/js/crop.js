@@ -32,6 +32,19 @@
         if (note) note.textContent = info.note || "";
       });
 
+      const soilEl = document.getElementById("soilContextNotice");
+      const sm = data.soil_moisture_context;
+      if (soilEl && sm) {
+        soilEl.innerHTML = sm.limited_info
+          ? `<div class="alert alert-warning py-2 px-3 mb-0"><i class="fa-solid fa-triangle-exclamation me-1"></i><strong>Soil Moisture:</strong> ${escapeHtml(sm.note)}</div>`
+          : `<div class="alert alert-success py-2 px-3 mb-0"><i class="fa-solid fa-seedling me-1"></i><strong>Soil Moisture:</strong> ${escapeHtml(sm.note)}</div>`;
+      }
+
+      const locInput = document.getElementById("crop_location");
+      if (locInput && !locInput.value && data.location) {
+        locInput.value = data.location;
+      }
+
       const rainEl = document.getElementById("rainContextNotice");
       if (rainEl && data.rain_context) {
         rainEl.innerHTML = `
@@ -58,6 +71,9 @@
         humidity: Number(document.getElementById("crop_humidity").value),
         ph: Number(document.getElementById("crop_ph").value),
         rainfall: Number(document.getElementById("crop_rainfall").value),
+        soil_type: document.getElementById("crop_soil_type")?.value || "",
+        season: document.getElementById("crop_season")?.value || "",
+        location: document.getElementById("crop_location")?.value.trim() || "",
         data_sources: currentSources,
       };
       const res = await api("/api/crop-recommendation", {
@@ -75,15 +91,28 @@
     const box = document.getElementById("cropResultContainer");
     if (!box) return;
     const meta = res.model_metadata || {};
+    const smStatus = res.soil_moisture_status || {};
+    const env = res.environmental_conditions || {};
+    const moistureSummary = smStatus.calibrated && smStatus.value_pct !== null && smStatus.value_pct !== undefined
+      ? `${smStatus.value_pct}% (Calibrated)`
+      : `Not calibrated${smStatus.raw_value !== null && smStatus.raw_value !== undefined ? ` (Raw ADC: ${smStatus.raw_value})` : ""}`;
+
     box.innerHTML = `
       <div class="p-3 rounded-3 mb-3" style="background: var(--emerald-50); border: 1px solid #a7f3d0;">
         <div class="small text-uppercase fw-bold text-success">Recommended Crop</div>
         <div class="display-6 fw-bold text-capitalize" style="color: var(--forest-900);">${escapeHtml(res.recommended_crop)}</div>
-        <div class="mt-1">Model Confidence: <strong>${res.confidence}%</strong></div>
+        <div class="mt-1">Suitability Score (Model Confidence): <strong>${res.confidence}%</strong></div>
         <div class="progress mt-2" style="height: 10px;">
           <div class="progress-bar bg-success" style="width: ${res.confidence}%"></div>
         </div>
       </div>
+
+      ${smStatus.limited_info ? `
+        <div class="alert alert-warning small mb-3">
+          <i class="fa-solid fa-triangle-exclamation me-1"></i>
+          <strong>Limited Soil-Moisture Information:</strong> ${escapeHtml(smStatus.note)}
+        </div>
+      ` : ""}
 
       <h6 class="fw-bold">Top Alternative Crops</h6>
       <div class="d-flex gap-2 flex-wrap mb-3">
@@ -95,9 +124,24 @@
           .join("")}
       </div>
 
-      <h6 class="fw-bold">Suitability Explanation</h6>
+      <h6 class="fw-bold">Important Environmental Conditions</h6>
+      <div class="row g-2 small mb-3">
+        <div class="col-6"><div class="p-2 border rounded bg-light"><strong>Temperature:</strong> ${escapeHtml(env.temperature_c)} &deg;C</div></div>
+        <div class="col-6"><div class="p-2 border rounded bg-light"><strong>Humidity:</strong> ${escapeHtml(env.humidity_pct)}%</div></div>
+        <div class="col-6"><div class="p-2 border rounded bg-light"><strong>Soil Moisture:</strong> ${escapeHtml(moistureSummary)}</div></div>
+        <div class="col-6"><div class="p-2 border rounded bg-light"><strong>Rain Detection:</strong> ${env.rain_detected === true ? "Wet / Rain" : env.rain_detected === false ? "Dry" : "Unavailable"}</div></div>
+        <div class="col-6"><div class="p-2 border rounded bg-light"><strong>Soil pH / Rainfall:</strong> ${escapeHtml(env.soil_ph)} / ${escapeHtml(env.rainfall_mm)} mm</div></div>
+        <div class="col-6"><div class="p-2 border rounded bg-light"><strong>Context:</strong> ${escapeHtml([env.soil_type, env.season, env.location].filter(Boolean).join(" | ") || "Standard")}</div></div>
+      </div>
+
+      <h6 class="fw-bold">Explanation of Recommendation</h6>
       <ul class="small mb-3">
         ${(res.suitability_explanation || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
+      </ul>
+
+      <h6 class="fw-bold">Practical Agricultural Suggestions</h6>
+      <ul class="small mb-3">
+        ${(res.agricultural_suggestions || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
       </ul>
 
       <div class="alert alert-warning small mb-2">

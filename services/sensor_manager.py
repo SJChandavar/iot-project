@@ -1,10 +1,45 @@
 """SensorManager service: CRUD, configuration, calibration, and widget ordering."""
 
+import math
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Device, Sensor
 from services.sensor_registry import SensorRegistry, VALID_STATUSES
+
+
+def _validate_calibration(cal: dict) -> dict:
+    """Validate two-point ADC calibration parameters and prevent division by zero."""
+    cleaned = dict(cal)
+    has_dry = "raw_dry" in cleaned and cleaned["raw_dry"] is not None and cleaned["raw_dry"] != ""
+    has_wet = "raw_wet" in cleaned and cleaned["raw_wet"] is not None and cleaned["raw_wet"] != ""
+
+    if not has_dry and not has_wet:
+        if "raw_dry" in cleaned:
+            cleaned["raw_dry"] = None
+        if "raw_wet" in cleaned:
+            cleaned["raw_wet"] = None
+        return cleaned
+
+    if has_dry != has_wet:
+        raise ValueError("Both raw_dry and raw_wet reference values must be provided together (or both cleared to null).")
+
+    try:
+        dry_val = float(cleaned["raw_dry"])
+        wet_val = float(cleaned["raw_wet"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("raw_dry and raw_wet must be valid numbers.") from exc
+
+    if not (math.isfinite(dry_val) and math.isfinite(wet_val)):
+        raise ValueError("raw_dry and raw_wet must be finite numbers.")
+    if dry_val < 0 or wet_val < 0 or dry_val > 65535 or wet_val > 65535:
+        raise ValueError("raw_dry and raw_wet must be between 0 and 65535.")
+    if dry_val == wet_val:
+        raise ValueError("raw_dry and raw_wet cannot be equal (division by zero).")
+
+    cleaned["raw_dry"] = dry_val
+    cleaned["raw_wet"] = wet_val
+    return cleaned
 
 
 class SensorManager:
@@ -93,18 +128,37 @@ class SensorManager:
             if section in updates and isinstance(updates[section], dict):
                 existing_section = dict(cfg.get(section) or {})
                 existing_section.update(updates[section])
+                if section == "calibration":
+                    existing_section = _validate_calibration(existing_section)
                 cfg[section] = existing_section
         if "configuration" in updates and isinstance(updates["configuration"], dict):
             for k, v in updates["configuration"].items():
                 if isinstance(v, dict) and isinstance(cfg.get(k), dict):
                     merged = dict(cfg[k])
                     merged.update(v)
+                    if k == "calibration":
+                        merged = _validate_calibration(merged)
                     cfg[k] = merged
                 else:
-                    cfg[k] = v
+                    cfg[k] = _validate_calibration(v) if (k == "calibration" and isinstance(v, dict)) else v
 
         sensor.configuration = cfg
         flag_modified(sensor, "configuration")
+
+        # Recalculate current moisture % from latest hardware raw ADC if calibration changed
+        if sensor.measurement_type == "soil_moisture" and ("calibration" in updates or (
+            isinstance(updates.get("configuration"), dict) and "calibration" in updates["configuration"]
+        )):
+            cal = cfg.get("calibration") or {}
+            raw_dry = cal.get("raw_dry")
+            raw_wet = cal.get("raw_wet")
+            if raw_dry is not None and raw_wet is not None and float(raw_dry) != float(raw_wet):
+                if sensor.current_raw_value is not None:
+                    pct = ((float(raw_dry) - float(sensor.current_raw_value)) / (float(raw_dry) - float(raw_wet))) * 100.0
+                    sensor.current_value = round(max(0.0, min(100.0, pct)), 2)
+            elif sensor.data_source == "hardware":
+                sensor.current_value = None
+
         session.flush()
         return sensor.to_dict()
 

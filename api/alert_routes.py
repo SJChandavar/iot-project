@@ -58,6 +58,12 @@ def get_hardware_indicators():
         return jsonify(AlertEngine.get_hardware_indicator_state(session)), 200
 
 
+@alert_bp.get("/api/hardware-status")
+def get_hardware_status():
+    with session_scope() as session:
+        return jsonify(AlertEngine.get_hardware_status_panel(session)), 200
+
+
 @alert_bp.post("/api/hardware-indicators/mute-buzzer")
 def mute_buzzer():
     data = request.get_json(silent=True) or {}
@@ -65,3 +71,21 @@ def mute_buzzer():
     with session_scope() as session:
         state = AlertEngine.mute_buzzer(session, minutes=max(1, min(minutes, 240)))
         return jsonify({"message": f"Buzzer muted for {minutes} minutes.", "state": state}), 200
+
+
+@alert_bp.post("/api/hardware-indicators/unmute-buzzer")
+def unmute_buzzer():
+    with session_scope() as session:
+        state = AlertEngine.unmute_buzzer(session)
+        return jsonify({"message": "Buzzer unmuted.", "state": state}), 200
+
+
+@alert_bp.post("/api/hardware-indicators/sound")
+def toggle_alert_sound():
+    data = request.get_json(silent=True)
+    if data is None or "enabled" not in data:
+        return jsonify({"error": "enabled boolean is required."}), 400
+    with session_scope() as session:
+        state = AlertEngine.set_sound_enabled(session, bool(data["enabled"]))
+        label = "enabled" if bool(data["enabled"]) else "disabled"
+        return jsonify({"message": f"Alert sound {label}.", "state": state}), 200

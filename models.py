@@ -1,6 +1,7 @@
 """SQLAlchemy ORM models for Smart Agriculture Advisor."""
 
 from datetime import datetime, timezone
+from config import Config
 from sqlalchemy import (
     Boolean,
     Column,
@@ -31,14 +32,14 @@ def format_iso_utc(dt: datetime | None) -> str | None:
 
 
 class Device(Base):
-    """Represents a physical or simulated IoT controller (e.g., ESP32)."""
+    """Represents a physical or simulated IoT controller (e.g., NodeMCU ESP8266)."""
 
     __tablename__ = "devices"
 
     device_id = Column(String(64), primary_key=True)
     name = Column(String(120), nullable=False)
     location = Column(String(120), nullable=False, default="Unassigned")
-    device_type = Column(String(64), nullable=False, default="ESP32 DevKit")
+    device_type = Column(String(64), nullable=False, default="NodeMCU V3 (ESP8266)")
     status = Column(String(32), nullable=False, default="offline")
     operating_mode = Column(String(32), nullable=False, default="SIMULATION")
     firmware_version = Column(String(40), nullable=False, default="unflashed")
@@ -96,14 +97,54 @@ class Sensor(Base):
 
     device = relationship("Device", back_populates="sensors")
 
-    def to_dict(self) -> dict:
+    def to_dict(self, stale_seconds: int = Config.SENSOR_STALE_SECONDS) -> dict:
         cfg = self.configuration or {}
-        if self.unit == "boolean" and self.current_value is not None:
-            display_val = bool(round(self.current_value))
-        elif self.current_text_value is not None and self.current_value is None:
+        cal = cfg.get("calibration") or {}
+        raw_dry = cal.get("raw_dry")
+        raw_wet = cal.get("raw_wet")
+        has_two_point_cal = False
+        if raw_dry is not None and raw_wet is not None:
+            try:
+                has_two_point_cal = float(raw_dry) != float(raw_wet)
+            except (TypeError, ValueError):
+                has_two_point_cal = False
+
+        # Soil moisture calibration status: uncalibrated hardware readings must not expose fabricated %
+        requires_cal = self.measurement_type == "soil_moisture"
+        is_calibrated = has_two_point_cal if requires_cal else True
+
+        effective_numeric = self.current_value
+        if requires_cal and self.data_source == "hardware" and not is_calibrated:
+            effective_numeric = None
+
+        if self.unit == "boolean" and effective_numeric is not None:
+            display_val = bool(round(effective_numeric))
+        elif self.current_text_value is not None and effective_numeric is None:
             display_val = self.current_text_value
         else:
-            display_val = self.current_value
+            display_val = effective_numeric
+
+        now = utc_now()
+        age_seconds = (
+            round((now - self.last_updated).total_seconds(), 1)
+            if self.last_updated is not None
+            else None
+        )
+        is_stale = False
+        if self.data_source == "hardware" or self.status == "DISCONNECTED":
+            if age_seconds is None or age_seconds > stale_seconds or self.status == "DISCONNECTED":
+                is_stale = True
+
+        rain_status = None
+        if self.measurement_type == "rain_detected":
+            if is_stale:
+                rain_status = {"state": "SENSOR OFFLINE", "color": "grey", "rain_detected": None}
+            elif display_val is None:
+                rain_status = {"state": "DATA UNAVAILABLE", "color": "grey", "rain_detected": None}
+            elif display_val is True:
+                rain_status = {"state": "RAIN DETECTED", "color": "yellow", "rain_detected": True}
+            else:
+                rain_status = {"state": "NO RAIN", "color": "green", "rain_detected": False}
 
         return {
             "sensor_id": self.sensor_id,
@@ -118,16 +159,24 @@ class Sensor(Base):
             "interface": self.interface,
             "pin_config": self.pin_config or {},
             "configuration": cfg,
+            "description": cfg.get("description", ""),
             "display": cfg.get("display", {}),
             "thresholds": cfg.get("thresholds", {}),
-            "calibration": cfg.get("calibration", {}),
+            "calibration": cal,
+            "is_calibrated": is_calibrated,
+            "calibration_status": "calibrated" if is_calibrated else "not_calibrated",
             "simulation": cfg.get("simulation", {}),
             "enabled": self.enabled,
             "status": self.status,
             "data_source": self.data_source,
             "current_value": display_val,
-            "numeric_value": self.current_value,
+            "numeric_value": effective_numeric,
             "current_raw_value": self.current_raw_value,
+            "is_stale": is_stale,
+            "stale_after_seconds": stale_seconds,
+            "age_seconds": age_seconds,
+            "server_time": format_iso_utc(now),
+            "rain_status": rain_status,
             "last_updated": format_iso_utc(self.last_updated),
             "created_at": format_iso_utc(self.created_at),
         }

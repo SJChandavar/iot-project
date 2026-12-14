@@ -78,7 +78,14 @@
 
       const inputs = data.inputs || {};
       const chip = (label, sensor) => {
-        if (!sensor || sensor.current_value === null) {
+        if (!sensor) {
+          return `<div class="col-6 col-md-3"><div class="p-2 border rounded bg-light small"><div class="text-muted">${label}</div><strong>Unavailable</strong></div></div>`;
+        }
+        if (sensor.measurement_type === "soil_moisture" && sensor.is_calibrated === false) {
+          const rawTxt = sensor.current_raw_value !== null && sensor.current_raw_value !== undefined ? `Raw ADC: ${sensor.current_raw_value}` : "No raw ADC";
+          return `<div class="col-6 col-md-3"><div class="p-2 border rounded bg-light small"><div class="text-muted">${label}</div><strong>Not calibrated</strong><div class="text-muted">${escapeHtml(rawTxt)}</div><div>${sourcePill(sensor.data_source)}</div></div></div>`;
+        }
+        if (sensor.current_value === null || sensor.current_value === undefined) {
           return `<div class="col-6 col-md-3"><div class="p-2 border rounded bg-light small"><div class="text-muted">${label}</div><strong>Unavailable</strong></div></div>`;
         }
         const val = sensor.unit === "boolean" ? (sensor.current_value ? "Rain/Wet" : "Dry") : `${sensor.current_value} ${sensor.unit}`;

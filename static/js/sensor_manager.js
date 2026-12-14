@@ -28,6 +28,20 @@
       tbody.innerHTML = sensors
         .map((s) => {
           const pin = (s.pin_config && s.pin_config.pin) || "-";
+          const isSoil = s.measurement_type === "soil_moisture";
+          const isCalibrated = s.is_calibrated !== false;
+          let latestDisplay = `<strong>${s.current_value ?? "--"}</strong> ${escapeHtml(s.unit)}`;
+          if (isSoil && !isCalibrated) {
+            latestDisplay = `<span class="badge bg-warning text-dark">Not calibrated</span>` +
+              (s.current_raw_value !== null && s.current_raw_value !== undefined
+                ? `<div class="small text-muted">Raw ADC: ${escapeHtml(s.current_raw_value)}</div>`
+                : "");
+          } else if (s.current_raw_value !== null && s.current_raw_value !== undefined) {
+            latestDisplay += `<div class="small text-muted">Raw ADC: ${escapeHtml(s.current_raw_value)}</div>`;
+          }
+          const calibrateBtn = (isSoil || s.interface === "ADC")
+            ? `<button class="btn-agri btn-sm btn-calibrate-sensor" data-id="${escapeHtml(s.sensor_id)}">Calibrate</button>`
+            : "";
           return `
             <tr>
               <td>
@@ -37,11 +51,12 @@
               <td>${escapeHtml(s.category)}</td>
               <td>${escapeHtml(s.device_id || "Unassigned")}</td>
               <td>${escapeHtml(s.interface)} <span class="text-muted small">(${escapeHtml(pin)})</span></td>
-              <td><strong>${s.current_value ?? "--"}</strong> ${escapeHtml(s.unit)}</td>
+              <td>${latestDisplay}</td>
               <td>${statusBadge(s.status)} ${sourcePill(s.data_source)}</td>
               <td class="small text-muted">${escapeHtml(formatTime(s.last_updated))}</td>
               <td>
                 <div class="d-flex gap-1 flex-wrap">
+                  ${calibrateBtn}
                   <button class="btn-agri-outline btn-sm btn-toggle-sensor" data-id="${escapeHtml(s.sensor_id)}" data-enabled="${s.enabled}">
                     ${s.enabled ? "Disable" : "Enable"}
                   </button>
@@ -65,6 +80,10 @@
           showToast(`${isEnabled ? "Disabled" : "Enabled"} ${sid}`);
           loadSensorsTable();
         });
+      });
+
+      tbody.querySelectorAll(".btn-calibrate-sensor").forEach((btn) => {
+        btn.addEventListener("click", () => openCalibrateModal(btn.dataset.id));
       });
 
       tbody.querySelectorAll(".btn-edit-sensor").forEach((btn) => {
@@ -95,6 +114,73 @@
       .join("");
 
     bootstrap.Modal.getOrCreateInstance(document.getElementById("editSensorModal")).show();
+  }
+
+  let activeCalRaw = null;
+
+  function updateCalibrationPreview() {
+    const box = document.getElementById("calPreviewBox");
+    if (!box) return;
+    const dryStr = document.getElementById("calRawDry").value.trim();
+    const wetStr = document.getElementById("calRawWet").value.trim();
+    if (!dryStr || !wetStr) {
+      box.className = "alert alert-secondary mb-0";
+      box.textContent = "Enter both dry and wet reference values to preview moisture conversion.";
+      return;
+    }
+    const dry = Number(dryStr);
+    const wet = Number(wetStr);
+    if (!Number.isFinite(dry) || !Number.isFinite(wet) || dry === wet) {
+      box.className = "alert alert-danger mb-0";
+      box.textContent = "Dry and wet reference values must be distinct numbers (cannot be equal).";
+      return;
+    }
+    if (activeCalRaw === null || activeCalRaw === undefined) {
+      box.className = "alert alert-info mb-0";
+      box.textContent = `Valid calibration curve (dry=${dry}, wet=${wet}). Waiting for live raw ADC reading.`;
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, ((dry - activeCalRaw) / (dry - wet)) * 100));
+    box.className = "alert alert-success mb-0";
+    box.innerHTML = `With current raw ADC <strong>${escapeHtml(activeCalRaw)}</strong>, calibrated moisture = <strong>${pct.toFixed(1)}%</strong>.`;
+  }
+
+  function openCalibrateModal(sensorId) {
+    const sensor = (window.__sensorsCache || []).find((s) => s.sensor_id === sensorId);
+    if (!sensor) return;
+    const cal = sensor.calibration || {};
+    activeCalRaw = sensor.current_raw_value;
+
+    document.getElementById("calSensorId").value = sensor.sensor_id;
+    document.getElementById("calSensorTitle").textContent = `${sensor.name} (${sensor.sensor_id})`;
+    document.getElementById("calSensorPin").textContent = (sensor.pin_config && sensor.pin_config.pin) || sensor.interface || "-";
+    document.getElementById("calStatusBadge").innerHTML = statusBadge(sensor.is_calibrated ? "CONNECTED" : "NOT CONFIGURED").replace("CONNECTED", "CALIBRATED").replace("NOT CONFIGURED", "NOT CALIBRATED");
+    document.getElementById("calCurrentRaw").textContent = activeCalRaw !== null && activeCalRaw !== undefined ? activeCalRaw : "--";
+    document.getElementById("calRawDry").value = cal.raw_dry ?? "";
+    document.getElementById("calRawWet").value = cal.raw_wet ?? "";
+    updateCalibrationPreview();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("calibrateSensorModal")).show();
+  }
+
+  async function saveCalibrationForm(e) {
+    e.preventDefault();
+    const sid = document.getElementById("calSensorId").value;
+    const dryStr = document.getElementById("calRawDry").value.trim();
+    const wetStr = document.getElementById("calRawWet").value.trim();
+    const raw_dry = dryStr === "" ? null : Number(dryStr);
+    const raw_wet = wetStr === "" ? null : Number(wetStr);
+
+    try {
+      await api(`/api/sensors/${encodeURIComponent(sid)}/config`, {
+        method: "PUT",
+        body: JSON.stringify({ calibration: { raw_dry, raw_wet } }),
+      });
+      bootstrap.Modal.getInstance(document.getElementById("calibrateSensorModal")).hide();
+      showToast(raw_dry === null ? `Cleared calibration for ${sid}` : `Saved calibration for ${sid}`);
+      loadSensorsTable();
+    } catch (err) {
+      showToast(`Calibration error: ${err.message}`, true);
+    }
   }
 
   async function saveEditSensor(e) {
@@ -256,7 +342,7 @@
         <li><strong>Measurement & Unit:</strong> ${escapeHtml(item.measurement_type)} (${escapeHtml(item.unit)})</li>
         <li><strong>Supported Interfaces:</strong> ${escapeHtml((item.supported_interfaces || []).join(", "))}</li>
         <li><strong>Hardware Requirements:</strong> ${escapeHtml(item.hardware_requirements)}</li>
-        <li><strong>Example ESP32 Integration:</strong> ${escapeHtml(item.esp32_integration)}</li>
+        <li><strong>Example Controller Integration:</strong> ${escapeHtml(item.esp32_integration)}</li>
         <li><strong>Dashboard Visualization Type:</strong> <code>${escapeHtml(item.widget_type)}</code></li>
       </ul>
       <div class="small fw-bold mb-1">Expected JSON Reading Payload:</div>
@@ -346,7 +432,7 @@
       showToast(
         enableSim
           ? `Sensor ${payload.sensor_id} registered in SIMULATED mode.`
-          : `Sensor ${payload.sensor_id} saved (Pending physical ESP32 connection — NOT CONFIGURED).`
+          : `Sensor ${payload.sensor_id} saved (Pending physical controller connection — NOT CONFIGURED).`
       );
       loadFutureExpansion();
     } catch (err) {
@@ -358,6 +444,33 @@
     document.getElementById("sensorCatFilter")?.addEventListener("change", loadSensorsTable);
     document.getElementById("editSensorForm")?.addEventListener("submit", saveEditSensor);
     document.getElementById("registerSensorForm")?.addEventListener("submit", submitQuickRegisterSensor);
+    document.getElementById("calibrateSensorForm")?.addEventListener("submit", saveCalibrationForm);
+    document.getElementById("calRawDry")?.addEventListener("input", updateCalibrationPreview);
+    document.getElementById("calRawWet")?.addEventListener("input", updateCalibrationPreview);
+    document.getElementById("btnUseRawDry")?.addEventListener("click", () => {
+      if (activeCalRaw === null || activeCalRaw === undefined) return showToast("No live raw ADC reading available yet.", true);
+      document.getElementById("calRawDry").value = activeCalRaw;
+      updateCalibrationPreview();
+    });
+    document.getElementById("btnUseRawWet")?.addEventListener("click", () => {
+      if (activeCalRaw === null || activeCalRaw === undefined) return showToast("No live raw ADC reading available yet.", true);
+      document.getElementById("calRawWet").value = activeCalRaw;
+      updateCalibrationPreview();
+    });
+    document.getElementById("btnClearCalibration")?.addEventListener("click", async () => {
+      const sid = document.getElementById("calSensorId").value;
+      try {
+        await api(`/api/sensors/${encodeURIComponent(sid)}/config`, {
+          method: "PUT",
+          body: JSON.stringify({ calibration: { raw_dry: null, raw_wet: null } }),
+        });
+        bootstrap.Modal.getInstance(document.getElementById("calibrateSensorModal")).hide();
+        showToast(`Cleared calibration for ${sid}; sensor marked Not calibrated.`);
+        loadSensorsTable();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
 
     document.getElementById("btnOpenRegisterModal")?.addEventListener("click", () => {
       const devSel = document.getElementById("regSensorDevice");

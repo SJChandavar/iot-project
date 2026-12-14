@@ -3,11 +3,11 @@
 <div class="agri-card mb-4">
   <div class="agri-card-header flex-wrap">
     <div>
-      <h2 class="agri-card-title">ESP32 Device Fleet Management</h2>
-      <div class="small text-muted">Manage field nodes, operating modes (SIMULATION / HARDWARE / OFFLINE), and device authentication tokens.</div>
+      <h2 class="agri-card-title">IoT Controller Fleet Management</h2>
+      <div class="small text-muted">Manage NodeMCU ESP8266 / ESP32 field nodes, operating modes (SIMULATION / HARDWARE / OFFLINE), and device authentication tokens.</div>
     </div>
     <button class="btn-agri btn-sm" data-bs-toggle="modal" data-bs-target="#registerDeviceModal">
-      <i class="fa-solid fa-plus me-1"></i>Register New ESP32 Device
+      <i class="fa-solid fa-plus me-1"></i>Register New Controller Device
     </button>
   </div>
 
@@ -16,21 +16,21 @@
 
 <div class="agri-card">
   <div class="agri-card-header">
-    <h3 class="agri-card-title">ESP32 Universal Ingestion Endpoint Preview</h3>
+    <h3 class="agri-card-title">NodeMCU ESP8266 Universal Ingestion Endpoint</h3>
   </div>
   <p class="small text-muted mb-2">
-    Physical ESP32 units send JSON batches to <code>POST /api/sensor-data</code> with header <code>X-Device-Token: &lt;device_auth_token&gt;</code>.
+    Physical NodeMCU ESP8266 units send JSON batches to <code>POST /api/sensor-data</code> with header <code>X-Device-Token: &lt;device_auth_token&gt;</code>.
+    Device ID <code>ESP32_01</code> is retained for database and API compatibility.
   </p>
   <pre class="bg-light p-3 rounded border small mb-0">POST /api/sensor-data
-Headers: Content-Type: application/json | X-Device-Token: esp32-01-dev-token
+Headers: Content-Type: application/json | X-Device-Token: &lt;device_auth_token&gt;
 
 {
   "device_id": "ESP32_01",
-  "timestamp": "2026-12-10T12:00:00Z",
   "readings": [
-    { "sensor_id": "soil_moisture_01", "measurement": "soil_moisture", "value": 45.5, "unit": "%" },
-    { "sensor_id": "temperature_01", "measurement": "temperature", "value": 29.5, "unit": "C" },
-    { "sensor_id": "humidity_01", "measurement": "humidity", "value": 68, "unit": "%" },
+    { "sensor_id": "soil_moisture_01", "measurement": "soil_moisture", "raw_value": 1024, "unit": "%" },
+    { "sensor_id": "temperature_01", "measurement": "temperature", "value": 27.4, "unit": "C" },
+    { "sensor_id": "humidity_01", "measurement": "humidity", "value": 34.8, "unit": "%" },
     { "sensor_id": "rain_01", "measurement": "rain_detected", "value": false, "unit": "boolean" }
   ]
 }</pre>
@@ -60,7 +60,7 @@ Headers: Content-Type: application/json | X-Device-Token: esp32-01-dev-token
         <div class="row g-2">
           <div class="col-6">
             <label class="form-label small fw-bold">Device Type</label>
-            <input type="text" class="form-control form-control-sm" id="devTypeInput" value="ESP32 DevKit v1">
+            <input type="text" class="form-control form-control-sm" id="devTypeInput" value="NodeMCU V3 (ESP8266)">
           </div>
           <div class="col-6">
             <label class="form-label small fw-bold">Initial Operating Mode</label>

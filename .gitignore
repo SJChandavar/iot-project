@@ -28,12 +28,14 @@ dist/
 *.egg-info/
 *.egg
 
-# Runtime SQLite database & temporary lock/WAL files
+# Runtime SQLite database, backups & temporary lock/WAL files
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
+*.bak
+backups/
 
 # Logs & temporary files
 *.log

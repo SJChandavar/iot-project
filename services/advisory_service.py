@@ -87,8 +87,17 @@ class AdvisoryService:
         if m_val is None:
             status = "UNAVAILABLE"
             urgency = "warning"
-            recommendation = "Soil moisture reading unavailable. Connect or simulate a soil moisture sensor."
-            reasons.append("No active soil moisture measurement found.")
+            if moisture and not moisture.get("is_calibrated", True):
+                raw_adc = moisture.get("current_raw_value")
+                raw_txt = f" (Raw ADC: {raw_adc})" if raw_adc is not None else ""
+                recommendation = (
+                    f"Soil moisture sensor is not calibrated yet{raw_txt}. "
+                    "Calibrate dry and wet soil reference values to enable moisture-based irrigation advisories."
+                )
+                reasons.append("Resistive soil moisture sensor requires dry/wet reference calibration before % moisture can be computed.")
+            else:
+                recommendation = "Soil moisture reading unavailable. Connect or simulate a soil moisture sensor."
+                reasons.append("No active soil moisture measurement found.")
         elif rain_val is True:
             status = "RAIN_HOLD"
             urgency = "info"
@@ -200,6 +209,8 @@ class AdvisoryService:
                         "sensor_id": sensor["sensor_id"],
                         "value": sensor["current_value"],
                         "raw_value": sensor.get("current_raw_value"),
+                        "is_calibrated": sensor.get("is_calibrated", True),
+                        "calibration_status": sensor.get("calibration_status", "calibrated"),
                         "unit": sensor["unit"],
                         "status": sensor["status"],
                         "data_source": sensor["data_source"],
@@ -208,6 +219,17 @@ class AdvisoryService:
                     }
                 )
             else:
+                uncal_soil = (
+                    mtype == "soil_moisture"
+                    and sensor is not None
+                    and not sensor.get("is_calibrated", True)
+                )
+                raw_adc = sensor.get("current_raw_value") if sensor else None
+                eff_msg = (
+                    f"Not calibrated (Raw ADC: {raw_adc})"
+                    if uncal_soil and raw_adc is not None
+                    else ("Not calibrated" if uncal_soil else missing_msg)
+                )
                 metrics.append(
                     {
                         "measurement_type": mtype,
@@ -215,15 +237,27 @@ class AdvisoryService:
                         "available": False,
                         "sensor_id": sensor["sensor_id"] if sensor else None,
                         "value": None,
+                        "raw_value": raw_adc,
+                        "is_calibrated": sensor.get("is_calibrated", False) if sensor else False,
+                        "calibration_status": sensor.get("calibration_status", "not_calibrated") if sensor else "not_calibrated",
                         "unit": unit,
                         "status": sensor["status"] if sensor else "NOT CONFIGURED",
-                        "data_source": "none",
-                        "unavailable_label": missing_msg,
+                        "data_source": sensor["data_source"] if sensor else "none",
+                        "last_updated": sensor.get("last_updated") if sensor else None,
+                        "unavailable_label": eff_msg,
                     }
                 )
 
         sm = by_type.get("soil_moisture")
-        if sm and sm.get("numeric_value") is not None:
+        if sm and not sm.get("is_calibrated", True):
+            raw_txt = f" (latest raw ADC: {sm.get('current_raw_value')})" if sm.get("current_raw_value") is not None else ""
+            interpretations.append(
+                f"Resistive soil moisture sensor is currently NOT CALIBRATED{raw_txt}; percentage moisture is withheld to avoid fabricated values."
+            )
+            recommendations.append(
+                "Collect dry-soil and wet-soil raw ADC readings from pin A0 and enter them in Sensor Management -> Calibrate Soil."
+            )
+        elif sm and sm.get("numeric_value") is not None:
             v = sm["numeric_value"]
             if v < 30:
                 interpretations.append(f"Root-zone moisture ({v:.1f}%) is dry.")
@@ -250,7 +284,7 @@ class AdvisoryService:
             interpretations.append("Limited soil telemetry available. Connect additional soil probes or enter lab values manually.")
 
         recommendations.append(
-            "Calibration note: Capacitive soil moisture raw ADC counts vary significantly between sandy, loamy, and clay soils. Calibrate dry/wet baselines per soil type."
+            "Calibration note: Resistive soil moisture raw ADC counts vary significantly between sandy, loamy, and clay soils. Calibrate dry and wet soil reference values per soil type."
         )
 
         return {
@@ -276,7 +310,7 @@ class AdvisoryService:
         items = []
         for mtype, label, unit in expected_weather:
             sensor = by_type.get(mtype)
-            if sensor and sensor.get("current_value") is not None:
+            if sensor and sensor.get("current_value") is not None and not sensor.get("is_stale", False):
                 items.append(
                     {
                         "measurement_type": mtype,
@@ -296,6 +330,7 @@ class AdvisoryService:
                     }
                 )
             else:
+                is_stale = bool(sensor and sensor.get("is_stale", False))
                 items.append(
                     {
                         "measurement_type": mtype,
@@ -303,9 +338,9 @@ class AdvisoryService:
                         "available": False,
                         "value": None,
                         "unit": unit,
-                        "status": sensor["status"] if sensor else "PLANNED",
-                        "data_source": "none",
-                        "unavailable_label": "Sensor not connected",
+                        "status": "DISCONNECTED" if is_stale else (sensor["status"] if sensor else "PLANNED"),
+                        "data_source": sensor["data_source"] if is_stale else "none",
+                        "unavailable_label": "Sensor offline (stale reading)" if is_stale else "Sensor not connected",
                     }
                 )
 

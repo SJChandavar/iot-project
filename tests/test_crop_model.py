@@ -7,12 +7,15 @@ def test_crop_prefill_never_invents_npk_or_rainfall(client):
 
     res = client.get("/api/crop-recommendation/prefill")
     assert res.status_code == 200
-    fields = res.get_json()["fields"]
+    body = res.get_json()
+    fields = body["fields"]
 
     # Temperature and humidity can be prefilled from active sensors
     assert fields["temperature"]["value"] is not None
     assert fields["temperature"]["source"] == "simulated"
     assert fields["humidity"]["value"] is not None
+    assert "soil_moisture_context" in body
+    assert body["soil_moisture_context"]["limited_info"] is True
 
     # NPK, pH, and rainfall must NOT be invented when no sensor is connected
     assert fields["N"]["value"] is None
@@ -34,6 +37,9 @@ def test_crop_prediction_and_validation(client):
             "humidity": 82.0,
             "ph": 6.4,
             "rainfall": 220.0,
+            "soil_type": "Loamy",
+            "season": "Kharif (Monsoon)",
+            "location": "Plot A",
             "data_sources": {
                 "N": "manual",
                 "P": "manual",
@@ -51,6 +57,9 @@ def test_crop_prediction_and_validation(client):
     assert 0 < body["confidence"] <= 100
     assert len(body["alternatives"]) == 3
     assert len(body["suitability_explanation"]) >= 1
+    assert len(body["agricultural_suggestions"]) >= 1
+    assert body["soil_moisture_status"]["limited_info"] is True
+    assert body["environmental_conditions"]["soil_type"] == "Loamy"
     assert "disclaimer" in body
 
     # Check history persisted

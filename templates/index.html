@@ -2,28 +2,36 @@
 {% block content %}
 <div class="sim-banner">
   <div>
-    <i class="fa-solid fa-flask me-1"></i>
-    <strong>Hardware-Free Simulation Mode Ready:</strong>
-    Currently purchased ESP32 kit sensors (Soil Moisture v1.2, DHT11, FC-37) are clearly tagged <strong>SIMULATED</strong> until physical ESP32 hardware streams to <code>POST /api/sensor-data</code>.
+    <i class="fa-solid fa-microchip me-1"></i>
+    <strong>NodeMCU ESP8266 + Simulation Platform:</strong>
+    Live hardware streams from <code>ESP32_01</code> (Resistive Soil Sensor on <code>A0</code>, DHT11 on <code>D2</code>, FC-37 Rain on <code>D5</code>) are tagged <strong>HARDWARE</strong>; simulated readings are tagged <strong>SIMULATED</strong>.
   </div>
-  <button class="btn-agri btn-sm" id="btnQuickStepSim">
-    <i class="fa-solid fa-forward-step me-1"></i>Simulate Tick Now
-  </button>
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="btn-agri-outline btn-sm" id="btnRefreshDashboard">
+      <i class="fa-solid fa-rotate me-1"></i>Refresh Readings
+    </button>
+    <button class="btn-agri btn-sm" id="btnQuickStepSim">
+      <i class="fa-solid fa-forward-step me-1"></i>Simulate Tick Now
+    </button>
+  </div>
 </div>
+
+<div class="alert alert-danger d-none small mb-3" id="dashboardErrorBanner"></div>
 
 <div class="kpi-grid">
   <div class="kpi-card">
     <div class="kpi-icon"><i class="fa-solid fa-sliders"></i></div>
     <div>
       <div class="kpi-value" id="kpiSensors">--</div>
-      <div class="kpi-label">Enabled / Registered Sensors</div>
+      <div class="kpi-label">Online / Total Registered Sensors</div>
     </div>
   </div>
   <div class="kpi-card">
     <div class="kpi-icon"><i class="fa-solid fa-microchip"></i></div>
     <div>
       <div class="kpi-value" id="kpiDevices">--</div>
-      <div class="kpi-label">Active / Total ESP32 Nodes</div>
+      <div class="kpi-label">NodeMCU Connection Status</div>
+      <div class="small text-muted" id="kpiEnvSummary">Environment: --</div>
     </div>
   </div>
   <div class="kpi-card">
@@ -31,6 +39,7 @@
     <div>
       <div class="kpi-value" id="kpiReadings">--</div>
       <div class="kpi-label">Stored SQLite Readings</div>
+      <div class="small text-muted" id="kpiLastUpdate">Last update: --</div>
     </div>
   </div>
   <div class="kpi-card">
@@ -94,6 +103,17 @@
       </a>
     </div>
   </div>
+</div>
+
+<div class="agri-card mt-3 mb-3">
+  <div class="agri-card-header flex-wrap">
+    <div>
+      <h3 class="agri-card-title">Hardware Status</h3>
+      <div class="small text-muted">Controller, physical sensor links, and firmware-verified RGB LED &amp; 3V active buzzer states.</div>
+    </div>
+    <a href="/devices" class="small text-success text-decoration-none fw-bold">Manage Devices &rarr;</a>
+  </div>
+  <div id="hardwareStatusPanel" class="small text-muted">Loading hardware status...</div>
 </div>
 
 <div class="agri-card mt-3">

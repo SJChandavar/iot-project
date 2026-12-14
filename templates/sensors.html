@@ -104,7 +104,7 @@
           </div>
         </div>
         <div class="alert alert-info small mt-3 mb-0">
-          Newly registered hardware sensors start as <strong>NOT CONFIGURED</strong> until valid data arrives from an ESP32 or simulation is enabled.
+          Newly registered hardware sensors start as <strong>NOT CONFIGURED</strong> until valid data arrives from a controller or simulation is enabled.
         </div>
       </div>
       <div class="modal-footer">
@@ -161,6 +161,54 @@
       <div class="modal-footer">
         <button type="button" class="btn-agri-outline" data-bs-dismiss="modal">Cancel</button>
         <button type="submit" class="btn-agri">Save Configuration</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Soil Moisture Calibration Modal -->
+<div class="modal fade" id="calibrateSensorModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="calibrateSensorForm">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fa-solid fa-compass-drafting text-success me-2"></i>Calibrate Soil Moisture Sensor</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small">
+        <input type="hidden" id="calSensorId">
+        <div class="p-2 rounded border bg-light mb-3">
+          <div><strong>Sensor:</strong> <span id="calSensorTitle">-</span></div>
+          <div><strong>Pin:</strong> <code id="calSensorPin">-</code> &bull; <strong>Status:</strong> <span id="calStatusBadge"></span></div>
+          <div class="mt-1"><strong>Latest Raw ADC Reading:</strong> <code id="calCurrentRaw">--</code></div>
+        </div>
+        <p class="text-muted mb-2">
+          Measure the raw ADC reading in <strong>dry soil (or air)</strong> and in <strong>wet/saturated soil</strong>, then enter both values below.
+          Both normal (dry &gt; wet) and inverted (wet &gt; dry) ADC curves are supported automatically.
+        </p>
+        <div class="mb-2">
+          <label class="form-label fw-bold">Dry Soil Reference Raw ADC (<code>raw_dry</code>)</label>
+          <div class="input-group input-group-sm">
+            <input type="number" step="1" min="0" max="65535" class="form-control" id="calRawDry" placeholder="e.g., 1024">
+            <button type="button" class="btn btn-outline-secondary" id="btnUseRawDry">Use Current Raw</button>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-bold">Wet Soil Reference Raw ADC (<code>raw_wet</code>)</label>
+          <div class="input-group input-group-sm">
+            <input type="number" step="1" min="0" max="65535" class="form-control" id="calRawWet" placeholder="e.g., 380">
+            <button type="button" class="btn btn-outline-secondary" id="btnUseRawWet">Use Current Raw</button>
+          </div>
+        </div>
+        <div class="alert alert-secondary mb-0" id="calPreviewBox">
+          Enter both dry and wet reference values to preview the converted moisture percentage.
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <button type="button" class="btn btn-outline-danger btn-sm" id="btnClearCalibration">Clear Calibration</button>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn-agri-outline" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn-agri">Save Calibration</button>
+        </div>
       </div>
     </form>
   </div>

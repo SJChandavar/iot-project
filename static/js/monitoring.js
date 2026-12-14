@@ -136,44 +136,64 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btnStartSim")?.addEventListener("click", async () => {
-      const interval = Number(document.getElementById("simIntervalInput").value || 5);
-      await api("/api/simulator/start", {
-        method: "POST",
-        body: JSON.stringify({ interval_seconds: interval }),
-      });
-      showToast("Simulation engine started.");
-      refreshMonitoring();
+      try {
+        const interval = Number(document.getElementById("simIntervalInput").value || 5);
+        await api("/api/simulator/start", {
+          method: "POST",
+          body: JSON.stringify({ interval_seconds: interval }),
+        });
+        showToast("Simulation engine started.");
+        refreshMonitoring();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     document.getElementById("btnStopSim")?.addEventListener("click", async () => {
-      await api("/api/simulator/stop", { method: "POST" });
-      showToast("Simulation engine stopped.");
-      refreshMonitoring();
+      try {
+        await api("/api/simulator/stop", { method: "POST" });
+        showToast("Simulation engine stopped.");
+        refreshMonitoring();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     document.getElementById("btnStepAllSim")?.addEventListener("click", async () => {
-      await api("/api/simulator/step", { method: "POST", body: JSON.stringify({}) });
-      showToast("Simulated all enabled sensors.");
-      refreshMonitoring();
+      try {
+        await api("/api/simulator/step", { method: "POST", body: JSON.stringify({}) });
+        showToast("Simulated all enabled sensors.");
+        refreshMonitoring();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     document.getElementById("btnSaveInterval")?.addEventListener("click", async () => {
-      const interval = Number(document.getElementById("simIntervalInput").value || 5);
-      await api("/api/simulator/interval", {
-        method: "POST",
-        body: JSON.stringify({ interval_seconds: interval }),
-      });
-      showToast(`Simulation interval set to ${interval}s.`);
-      refreshMonitoring();
+      try {
+        const interval = Number(document.getElementById("simIntervalInput").value || 5);
+        await api("/api/simulator/interval", {
+          method: "POST",
+          body: JSON.stringify({ interval_seconds: interval }),
+        });
+        showToast(`Simulation interval set to ${interval}s.`);
+        refreshMonitoring();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     document.getElementById("btnGenHistory")?.addEventListener("click", async () => {
-      const res = await api("/api/simulator/history", {
-        method: "POST",
-        body: JSON.stringify({ hours: 24, step_minutes: 30 }),
-      });
-      showToast(`Generated ${res.inserted} historical simulated points.`);
-      refreshMonitoring();
+      try {
+        const res = await api("/api/simulator/history", {
+          method: "POST",
+          body: JSON.stringify({ hours: 24, step_minutes: 30 }),
+        });
+        showToast(`Generated ${res.inserted} historical simulated points.`);
+        refreshMonitoring();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     refreshMonitoring();

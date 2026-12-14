@@ -4,11 +4,20 @@
   <div class="agri-card-header flex-wrap">
     <div>
       <h2 class="agri-card-title">Historical Telemetry Explorer</h2>
-      <div class="small text-muted">Filter sensor & device history across any registered sensor type and export to CSV.</div>
+      <div class="small text-muted">Filter sensor &amp; device history across any registered sensor type and export to CSV.</div>
     </div>
-    <button class="btn-agri btn-sm" id="btnExportCsv">
-      <i class="fa-solid fa-file-csv me-1"></i>Export Filtered CSV
-    </button>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <div class="btn-group btn-group-sm" id="histQuickRangeBtns" role="group">
+        <button type="button" class="btn btn-outline-success" data-hours="1">1h</button>
+        <button type="button" class="btn btn-outline-success" data-hours="6">6h</button>
+        <button type="button" class="btn btn-outline-success" data-hours="24">24h</button>
+        <button type="button" class="btn btn-outline-success" data-hours="168">7d</button>
+        <button type="button" class="btn btn-outline-success active" data-hours="all">All</button>
+      </div>
+      <button class="btn-agri btn-sm" id="btnExportCsv">
+        <i class="fa-solid fa-file-csv me-1"></i>Export Filtered CSV
+      </button>
+    </div>
   </div>
 
   <div class="row g-2 align-items-end mb-3">
@@ -37,8 +46,52 @@
     </div>
   </div>
 
-  <div style="height: 310px;">
+  <div style="height: 270px;">
     <canvas id="analyticsTrendChart"></canvas>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Temperature History (&deg;C)</h3>
+      </div>
+      <div style="height: 220px;"><canvas id="chartTempHistory"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Humidity History (%)</h3>
+      </div>
+      <div style="height: 220px;"><canvas id="chartHumidityHistory"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Soil Moisture History (% Calibrated)</h3>
+      </div>
+      <div id="soilMoistureChartNote" class="small text-muted mb-1"></div>
+      <div style="height: 210px;"><canvas id="chartSoilMoistureHistory"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="agri-card h-100">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Raw Soil ADC History (A0)</h3>
+      </div>
+      <div style="height: 220px;"><canvas id="analyticsRawAdcChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-12">
+    <div class="agri-card">
+      <div class="agri-card-header">
+        <h3 class="agri-card-title">Rain Detection History (FC-37: 1 = Rain/Wet, 0 = Dry)</h3>
+      </div>
+      <div style="height: 190px;"><canvas id="chartRainHistory"></canvas></div>
+    </div>
   </div>
 </div>
 
@@ -56,6 +109,7 @@
               <th>Sensor</th>
               <th>Device</th>
               <th>Value</th>
+              <th>Raw ADC</th>
               <th>Source</th>
               <th>Quality</th>
             </tr>
